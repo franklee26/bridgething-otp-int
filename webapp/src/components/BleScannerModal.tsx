@@ -5,6 +5,7 @@ interface BleScannerModalProps {
   open: boolean;
   scanning: boolean;
   devices: ScannedDevice[];
+  rememberedMac: string | null;
   selectedIndex: number;
   onSelectIndex: (index: number) => void;
   onRescan: () => void;
@@ -26,6 +27,7 @@ export function BleScannerModal({
   open,
   scanning,
   devices,
+  rememberedMac,
   selectedIndex,
   onSelectIndex,
   onRescan,
@@ -103,6 +105,11 @@ export function BleScannerModal({
                       {dev.connected && (
                         <span className="status-tag tag-ok">LINKED</span>
                       )}
+                      {!dev.connected &&
+                        rememberedMac &&
+                        dev.mac.toUpperCase() === rememberedMac.toUpperCase() && (
+                          <span className="status-tag tag-cyan">SAVED</span>
+                        )}
                     </div>
                     <div className="bt-dev-meta">
                       <span>{dev.mac}</span>

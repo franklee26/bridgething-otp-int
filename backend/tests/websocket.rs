@@ -49,6 +49,51 @@ fn check_fields(value: &Value, fields: &str) {
 }
 
 #[tokio::test]
+async fn saved_adapter_is_reported_and_auto_forgets_it() {
+    let dir = tempfile::tempdir_in(".").unwrap();
+    let path = dir.path().join("last_device.json");
+    // A mock connection must not replace a real adapter in an explicitly supplied file.
+    let saved = json!({"mac":"00:1d:a5:68:98:8b","name":"OBD","transport":"ble_gatt"});
+    tokio::fs::write(&path, saved.to_string()).await.unwrap();
+    let Command::Serve(options) = Cli::parse_from([
+        "obd2d",
+        "serve",
+        "--mock",
+        "--state-file",
+        path.to_str().unwrap(),
+    ])
+    .command
+    else {
+        unreachable!()
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let daemon = tokio::spawn(server::serve_on(listener, options));
+    let (mut socket, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
+    let snapshot = receive(&mut socket, |s| s["connection"]["status"] == "connected").await;
+    assert_eq!(snapshot["connection"]["rememberedMac"], "00:1D:A5:68:98:8B");
+    assert_eq!(
+        tokio::fs::read_to_string(&path).await.unwrap(),
+        saved.to_string()
+    );
+    command(
+        &mut socket,
+        json!({"type":"connect_device","mac":null}),
+        true,
+    )
+    .await;
+    receive(&mut socket, |s| {
+        s["connection"]["status"] == "connected"
+            && s["connection"]
+                .get("rememberedMac")
+                .is_some_and(Value::is_null)
+    })
+    .await;
+    assert!(!path.exists());
+    daemon.abort();
+}
+
+#[tokio::test]
 async fn mock_to_websocket_round_trip_and_live_commands() {
     let Command::Serve(options) = Cli::parse_from(["obd2d", "serve", "--mock"]).command else {
         unreachable!()
@@ -64,7 +109,7 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
     );
     check_fields(
         &snapshot["connection"],
-        "status transport adapterName adapterMac serviceUuid protocol protocolDetail supportedPidCount pollHz daemonUrl error",
+        "status transport adapterName adapterMac rememberedMac serviceUuid protocol protocolDetail supportedPidCount pollHz daemonUrl error",
     );
     check_fields(
         &snapshot["telemetry"],
@@ -85,6 +130,7 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
     );
     assert_eq!(snapshot["type"], "snapshot");
     assert_eq!(snapshot["connection"]["transport"], "mock");
+    assert!(snapshot["connection"]["rememberedMac"].is_null());
     assert_eq!(snapshot["connection"]["daemonUrl"], format!("ws://{addr}"));
     assert_eq!(snapshot["dtcs"][0]["code"], "P0171");
     assert_eq!(snapshot["dtcs"][0]["category"], "stored");

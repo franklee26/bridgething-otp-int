@@ -1806,7 +1806,7 @@
           <!-- BOTTOM PERSISTENT STATUS BAR (34px — ONLY 2 crisp 13px items) -->
           <div class="ct-footer">
             <span class="footer-link" id="footerLink"><span style="color:var(--emerald)">●</span> BLE · ELM327 · CAN 500k</span>
-            <span class="footer-alert" id="footerAlert">▲ 2 CODES: P0171, P0420</span>
+            <span class="footer-version" id="footerVersion" style="color:var(--ink-muted)">v1.0.0</span>
           </div>
 
           <!-- SAFE CLEAR DTC MODAL -->
@@ -2325,18 +2325,13 @@ function updateDOM(root = document) {
   }
 
   const pill = root.querySelector('#navDtcPill');
-  const fAlert = root.querySelector('#footerAlert');
-  if (pill && fAlert) {
+  if (pill) {
     if (state.dtcs.length > 0) {
       pill.textContent = String(state.dtcs.length);
       pill.className = 'dtc-pill alert-pulse';
-      fAlert.textContent = `▲ ${state.dtcs.length} CODE${state.dtcs.length > 1 ? 'S' : ''}: ${state.dtcs.map(d => d.code).join(', ')}`;
-      fAlert.className = 'footer-alert';
     } else {
       pill.textContent = '0';
       pill.className = 'dtc-pill ok';
-      fAlert.textContent = '✓ NO FAULT CODES';
-      fAlert.className = 'footer-alert ok';
     }
   }
 

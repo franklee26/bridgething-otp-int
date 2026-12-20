@@ -1,4 +1,5 @@
-import type { ConnectionInfo, DtcEntry, ViewId } from '../types/obd';
+import { APP_CONFIG } from '../config';
+import type { ConnectionInfo } from '../types/obd';
 import {
   connectionStatusLabel,
   shortAdapterName,
@@ -8,17 +9,12 @@ import {
 
 interface StatusFooterProps {
   daemonConnected: boolean;
-  daemonUrl: string;
   connection: ConnectionInfo;
-  dtcs: DtcEntry[];
-  onSelectView: (view: ViewId) => void;
 }
 
 export function StatusFooter({
   daemonConnected,
   connection,
-  dtcs,
-  onSelectView,
 }: StatusFooterProps) {
   const isLive = daemonConnected && connection.status === 'connected';
   const isBusy =
@@ -41,12 +37,6 @@ export function StatusFooter({
       ? `${connectionStatusLabel(true, connection)}${connection.adapterName ? ` · ${shortAdapterName(connection)}` : ''}`
       : 'DAEMON OFFLINE';
 
-  const codePreview = dtcs
-    .slice(0, 3)
-    .map((d) => d.code)
-    .join(', ');
-  const overflow = dtcs.length > 3 ? ` +${dtcs.length - 3}` : '';
-
   return (
     <footer className="ct-footer">
       <span className="footer-link">
@@ -54,24 +44,7 @@ export function StatusFooter({
         <span className="footer-link-text">{leftText}</span>
       </span>
 
-      {dtcs.length > 0 ? (
-        <button
-          type="button"
-          className="footer-alert footer-alert-btn"
-          onClick={() => onSelectView('codes')}
-        >
-          ▲ {dtcs.length} CODE{dtcs.length > 1 ? 'S' : ''}: {codePreview}
-          {overflow}
-        </button>
-      ) : isLive ? (
-        <span className="footer-alert ok">✓ NO FAULT CODES</span>
-      ) : connection.error && daemonConnected ? (
-        <span className="footer-alert">▲ {connection.error}</span>
-      ) : (
-        <span className="footer-alert muted">
-          {daemonConnected ? '○ WAITING FOR ADAPTER' : '○ RECONNECTING...'}
-        </span>
-      )}
+      <span className="footer-version">{APP_CONFIG.versionLabel}</span>
     </footer>
   );
 }

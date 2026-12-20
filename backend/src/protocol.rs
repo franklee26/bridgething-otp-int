@@ -108,6 +108,8 @@ pub struct ConnectionInfo {
     pub transport: TransportKind,
     pub adapter_name: Option<String>,
     pub adapter_mac: Option<String>,
+    #[serde(default)]
+    pub remembered_mac: Option<String>,
     pub service_uuid: Option<String>,
     pub protocol: Option<String>,
     pub protocol_detail: Option<String>,

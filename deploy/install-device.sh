@@ -143,18 +143,21 @@ STAGED=".push.${BUNDLE_DIR_NAME}"
 tar -czf - -C "$ROOT_DIR/webapp/dist" . | ssh "${SSH_OPTS[@]}" "root@${HOST}" \
   "set -e; cd /var/bridgething/webapps; rm -rf ${STAGED} .old.${BUNDLE_DIR_NAME}; mkdir -p ${STAGED}; tar -xzf - -C ${STAGED}; [ -d ${BUNDLE_DIR_NAME} ] && mv ${BUNDLE_DIR_NAME} .old.${BUNDLE_DIR_NAME} || true; mv ${STAGED} ${BUNDLE_DIR_NAME}; rm -rf .old.${BUNDLE_DIR_NAME}"
 
-echo "==> [4/4] Verifying obd2d health and activating webapp..."
-ssh "${SSH_OPTS[@]}" "root@${HOST}" '
+echo "==> [4/4] Verifying obd2d health, deployed bundle, and activating webapp..."
+ssh "${SSH_OPTS[@]}" "root@${HOST}" "
+  printf '    obd2d.env: ' && cat /var/lib/obd2d/obd2d.env
+  printf '    webapp js: ' && ls /var/bridgething/webapps/${BUNDLE_DIR_NAME}/assets/index-*.js 2>/dev/null || true
+  printf '    health:    '
   if command -v curl >/dev/null 2>&1; then
     curl -fsS http://127.0.0.1:8895/health && echo
   elif command -v wget >/dev/null 2>&1; then
     wget -qO- http://127.0.0.1:8895/health && echo
   elif command -v nc >/dev/null 2>&1; then
-    printf "GET /health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n" | nc 127.0.0.1 8895 | tail -n 1 && echo
+    printf 'GET /health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n' | nc 127.0.0.1 8895 | tail -n 1 && echo
   else
     systemctl is-active obd2d.service
   fi
-' || true
+" || true
 
 if [[ "$ACTIVATE" -eq 1 ]]; then
   bun "$ROOT_DIR/deploy/activate-webapp.ts" "$HOST" "$MANIFEST_ID" || \

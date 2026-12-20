@@ -271,10 +271,7 @@ export function App() {
 
       <StatusFooter
         daemonConnected={obd.daemonConnected}
-        daemonUrl={obd.daemonUrl}
         connection={obd.connection}
-        dtcs={obd.dtcs}
-        onSelectView={switchView}
       />
 
       <ClearDtcModal
@@ -287,6 +284,7 @@ export function App() {
         open={bleModalOpen}
         scanning={obd.scanningDevices}
         devices={obd.scannedDevices}
+        rememberedMac={obd.connection.rememberedMac ?? null}
         selectedIndex={selectedBleIndex}
         onSelectIndex={setSelectedBleIndex}
         onRescan={obd.scanDevices}

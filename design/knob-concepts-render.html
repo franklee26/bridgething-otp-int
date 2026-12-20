@@ -1,0 +1,1969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BridgeThing OBD-II — Hardware-Aware Knob-Bleed Concepts (800×480)</title>
+<style>
+  /* ==========================================================================
+     HARDWARE-AWARE KNOB-BLEED CONCEPT SHOWCASE
+     Target: Spotify Car Thing (3.97" 800×480, Mali-G31 Panfrost, US Imperial)
+     Strict Mali-G31 rules inside .ct-screen:
+       - ZERO backdrop-filter, ZERO CSS blur(), ZERO animated box-shadow
+       - Solid high-contrast surfaces, tabular-nums monospace, SVG stroke-dashoffset
+     ========================================================================== */
+  :root {
+    --bg-base: #06080c;
+    --bg-card: #0e141d;
+    --bg-card-hi: #131c29;
+    --bg-track: #1a2434;
+    --border: #1f2c3f;
+    --border-hi: #324663;
+
+    --ink-primary: #f8fafc;
+    --ink-secondary: #a8b6ca;
+    --ink-muted: #6e7f97;
+
+    --cyan: #00dcff;
+    --cyan-dim: rgba(0, 220, 255, 0.15);
+    --emerald: #10b981;
+    --emerald-dim: rgba(16, 185, 129, 0.16);
+    --amber: #f59e0b;
+    --amber-dim: rgba(245, 158, 11, 0.18);
+    --crimson: #ef4444;
+    --crimson-dim: rgba(239, 68, 68, 0.2);
+
+    --font-sans: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", "Menlo", "Consolas", ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: radial-gradient(circle at 50% 0%, #151c29 0%, #080a0f 70%);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 20px 30px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---- Studio Control Bar ---- */
+  .studio-bar {
+    width: 100%;
+    max-width: 1040px;
+    background: rgba(14, 20, 29, 0.95);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .studio-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .studio-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .studio-brand h1 {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+  }
+  .studio-pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--cyan);
+    background: var(--cyan-dim);
+    padding: 3px 8px;
+    border-radius: 5px;
+  }
+  .btn-group {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .ctrl-btn {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    background: #101722;
+    border: 1px solid var(--border);
+    padding: 6px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: border-color 120ms, background 120ms, color 120ms;
+  }
+  .ctrl-btn:hover { border-color: var(--border-hi); color: var(--ink-primary); }
+  .ctrl-btn.active { background: var(--cyan-dim); border-color: var(--cyan); color: var(--cyan); }
+  .ctrl-btn.warn-active { background: var(--crimson-dim); border-color: var(--crimson); color: #fca5a5; }
+  .ctrl-btn.amber-active { background: var(--amber-dim); border-color: var(--amber); color: #fcd34d; }
+
+  .concept-desc {
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    line-height: 1.45;
+    padding-top: 6px;
+    border-top: 1px solid #182231;
+  }
+  .concept-desc strong { color: var(--ink-primary); }
+
+  /* ---- Physically Accurate Spotify Car Thing Chassis ----
+     Real hardware proportions: 800×480 screen on left; GIANT rubber knob at
+     UPPER-RIGHT right up against the display edge; small Back button lower-right. */
+  .hardware-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .top-hw-buttons {
+    width: 978px;
+    display: flex;
+    align-items: flex-end;
+    padding-left: 30px;
+    padding-right: 174px;
+    gap: 14px;
+    margin-bottom: -2px;
+    z-index: 2;
+  }
+  .hw-key {
+    height: 15px;
+    width: 118px;
+    background: linear-gradient(180deg, #2d3440 0%, #1a1f27 100%);
+    border: 1px solid #3c4656;
+    border-bottom: none;
+    border-radius: 5px 5px 0 0;
+    color: #93a1b5;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .hw-key:hover { color: #fff; background: linear-gradient(180deg, #3c4656 0%, #232a36 100%); }
+  .hw-key.wide { width: 156px; }
+  .hw-key.m-key { margin-left: auto; width: 48px; }
+
+  .carthing-shell {
+    position: relative;
+    width: 978px;
+    height: 524px;
+    background: linear-gradient(155deg, #20242c 0%, #12151b 55%, #0c0e13 100%);
+    border: 1px solid #2e3645;
+    border-radius: 26px;
+    padding: 20px 18px 20px 22px;
+    display: flex;
+    align-items: center;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  }
+
+  .bezel-wrap {
+    position: relative;
+    width: 804px;
+    height: 484px;
+    padding: 2px;
+    background: #030406;
+    border: 1px solid #283142;
+    border-radius: 12px;
+    flex-shrink: 0;
+  }
+
+  /* Physical Right-Side Controls (Upper-Right Protruding Knob + Lower-Right Back) */
+  .right-deck {
+    flex: 1;
+    height: 100%;
+    position: relative;
+  }
+  /* Giant protruding rubber dial positioned accurately at UPPER-RIGHT hugging screen */
+  .phys-knob {
+    position: absolute;
+    top: 22px;
+    left: -18px; /* visually hugs/slightly crowds the upper-right glass edge */
+    width: 158px;
+    height: 158px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 28%, #343b48 0%, #191d24 58%, #0d1015 100%);
+    border: 4px solid #353f50;
+    box-shadow:
+      -12px 14px 30px rgba(0, 0, 0, 0.85),
+      inset 0 2px 4px rgba(255, 255, 255, 0.1),
+      inset 0 -6px 14px rgba(0, 0, 0, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 30;
+    user-select: none;
+    transition: transform 80ms;
+  }
+  .phys-knob:active { transform: scale(0.97); }
+  .phys-knob-cap {
+    width: 118px;
+    height: 118px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #212630 0%, #13161d 100%);
+    border: 1px solid #343e50;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+  }
+  .phys-knob-dot {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--cyan);
+  }
+  .phys-knob-lbl {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--ink-muted);
+  }
+  .phys-knob-sub {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: #556378;
+  }
+
+  .phys-back {
+    position: absolute;
+    bottom: 66px;
+    left: 42px;
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #232934, #14181f);
+    border: 2px solid #313a4b;
+    color: #93a1b5;
+    font-family: var(--font-mono);
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .phys-back:hover { color: #fff; border-color: #4f607b; }
+  .phys-back-lbl {
+    position: absolute;
+    bottom: 42px;
+    left: 34px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: #5a677c;
+    letter-spacing: 0.08em;
+  }
+
+  /* ==========================================================================
+     EXACT 800×480 SCREEN + HARDWARE PARALLAX SIMULATION OVERLAY
+     ========================================================================== */
+  .ct-screen {
+    width: 800px;
+    height: 480px;
+    background: var(--bg-base);
+    color: var(--ink-primary);
+    border-radius: 9px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+    font-family: var(--font-sans);
+  }
+  .ct-screen.night-mode {
+    --bg-base: #040507;
+    --bg-card: #090c11;
+    --bg-card-hi: #0e131b;
+    --border: #171f2b;
+    --ink-primary: #d8dee9;
+    --cyan: #e06c3a;
+    --cyan-dim: rgba(224, 108, 58, 0.16);
+  }
+
+  /* Simulated physical knob parallax occlusion overlay (preview-only aid,
+     shows what the protruding upper-right knob blocks from a US driver's seat) */
+  .knob-occlusion-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 25;
+  }
+  .knob-occlusion-layer.mode-off { display: none; }
+
+  /* ---- Top Nav Bar (Stops cleanly BEFORE upper-right knob shadow!) ---- */
+  .ct-topbar {
+    height: 50px;
+    padding: 0 10px;
+    background: #0a0e15;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 5;
+  }
+  .ct-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 12px;
+    background: transparent;
+    border: none;
+    color: var(--ink-muted);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ct-tab-key {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 800;
+    width: 21px;
+    height: 21px;
+    border-radius: 5px;
+    border: 1px solid #2d3b50;
+    color: var(--ink-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ct-tab.active {
+    color: var(--ink-primary);
+    background: #121a27;
+  }
+  .ct-tab.active::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--cyan);
+  }
+  .ct-tab.active .ct-tab-key {
+    background: var(--cyan);
+    border-color: var(--cyan);
+    color: #05070a;
+  }
+  .dtc-pill {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 800;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--crimson);
+    color: #fff;
+    min-width: 22px;
+    text-align: center;
+  }
+  .dtc-pill.ok {
+    background: var(--emerald-dim);
+    color: var(--emerald);
+    border: 1px solid rgba(16, 185, 129, 0.4);
+  }
+
+  /* ---- Hardware-Aware Persistent Upper-Right Knob Halo SVG Layer ---- */
+  .knob-bleed-svg {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 310px;
+    height: 340px;
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  /* ---- Main Viewport Body (394px) ---- */
+  .ct-body {
+    height: 394px;
+    padding: 11px 12px 10px;
+    position: relative;
+    z-index: 3;
+    flex-shrink: 0;
+    display: flex;
+  }
+
+  /* ---- Bottom Footer Bar (36px) — Clean status + Hz/clock + v1.0.0 ---- */
+  .ct-footer {
+    height: 36px;
+    padding: 0 14px;
+    background: #0a0e15;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink-secondary);
+    flex-shrink: 0;
+    z-index: 6;
+  }
+  .footer-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .footer-right {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--ink-muted);
+  }
+  .footer-clock {
+    color: var(--ink-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Shared Card & Typography */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    position: relative;
+    overflow: hidden;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card-lbl {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-secondary);
+  }
+  .tag {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    padding: 3px 8px;
+    border-radius: 5px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .tag-ok { background: var(--emerald-dim); color: var(--emerald); }
+  .tag-cyan { background: var(--cyan-dim); color: var(--cyan); }
+  .tag-warn { background: var(--amber-dim); color: var(--amber); }
+  .tag-crit { background: var(--crimson-dim); color: #f87171; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  .range-bar {
+    position: relative;
+    height: 11px;
+    border-radius: 6px;
+    background: var(--bg-track);
+  }
+  .range-temp {
+    position: absolute; inset: 0; border-radius: 6px; opacity: 0.8;
+    background: linear-gradient(90deg, #0ea5e9 0%, #10b981 46%, #10b981 74%, #f59e0b 86%, #ef4444 100%);
+  }
+  .range-volt {
+    position: absolute; inset: 0; border-radius: 6px; opacity: 0.8;
+    background: linear-gradient(90deg, #ef4444 0%, #f59e0b 24%, #10b981 54%, #10b981 82%, #ef4444 100%);
+  }
+  .range-pip {
+    position: absolute; top: -3px; width: 5px; height: 17px; border-radius: 3px;
+    background: #ffffff; transform: translateX(-50%);
+  }
+
+  /* ==========================================================================
+     CONCEPT A — "CONCENTRIC DIAL HALO"
+     Left hero tach + right oversized stack; upper-right card cleanly tucked
+     left of the curved knob halo so zero characters ever touch the knob shadow!
+     ========================================================================== */
+  .ca-cockpit {
+    width: 100%; height: 100%;
+    display: grid;
+    grid-template-columns: 446px 1fr;
+    gap: 12px;
+  }
+  .ca-tach-card {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .ca-tach-stage {
+    position: relative;
+    height: 274px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ca-rpm-center {
+    position: absolute;
+    top: 114px; left: 0; right: 0;
+    text-align: center;
+    pointer-events: none;
+  }
+  .ca-rpm-val {
+    font-family: var(--font-mono);
+    font-size: 64px;
+    font-weight: 800;
+    line-height: 0.96;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+  .ca-rpm-val.shift { color: var(--amber); }
+  .ca-rpm-val.redline { color: var(--crimson); }
+  .ca-rpm-sub {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    color: var(--ink-muted);
+    margin-top: 6px;
+  }
+  .ca-substats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .substat-pill {
+    background: #090d14;
+    border: 1px solid #1b2638;
+    border-radius: 9px;
+    padding: 8px 13px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .substat-k { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: var(--ink-muted); }
+  .substat-v { font-family: var(--font-mono); font-size: 34px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .substat-u { font-size: 15px; font-weight: 700; color: var(--ink-secondary); margin-left: 3px; }
+
+  .ca-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+  }
+  .ca-metric {
+    flex: 1;
+    padding: 11px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  /* Sculpted knob-aware inset on top-right card: reserves curved safe corner! */
+  .ca-metric.knob-clear {
+    padding-right: 112px;
+    border-top-right-radius: 56px;
+  }
+  .big-val {
+    font-family: var(--font-mono);
+    font-size: 54px;
+    font-weight: 800;
+    line-height: 0.98;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  .big-unit {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--ink-secondary);
+    margin-left: 3px;
+  }
+  .o2-inline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .o2-big {
+    font-family: var(--font-mono);
+    font-size: 46px;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .spark-box {
+    width: 146px;
+    height: 52px;
+    background: #080c13;
+    border: 1px solid #1b2638;
+    border-radius: 7px;
+    overflow: hidden;
+  }
+
+  /* ==========================================================================
+     CONCEPT B — "KNOB-HUB RADIAL CLUSTER"
+     The physical knob IS the mechanical hub of a 150° concentric RPM arc!
+     Left 576px is 100% unobstructed oversized cockpit telemetry.
+     ========================================================================== */
+  .cb-cockpit {
+    width: 100%; height: 100%;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding-right: 212px; /* spacious cradle for the knob-centered RPM arc */
+  }
+  .cb-hero-rpm {
+    padding: 14px 18px 12px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    height: 146px;
+  }
+  .cb-rpm-num {
+    font-family: var(--font-mono);
+    font-size: 86px;
+    font-weight: 800;
+    line-height: 0.92;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+  .cb-rpm-num.shift { color: var(--amber); }
+  .cb-rpm-num.redline { color: var(--crimson); }
+  .cb-rpm-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: space-between;
+    height: 100%;
+  }
+  .cb-speed-block {
+    text-align: right;
+  }
+  .cb-speed-val {
+    font-family: var(--font-mono);
+    font-size: 46px;
+    font-weight: 800;
+    line-height: 0.95;
+    font-variant-numeric: tabular-nums;
+  }
+  .cb-mid-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    height: 120px;
+  }
+  .cb-o2-strip {
+    height: 86px;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .cb-radial-overlay {
+    position: absolute;
+    top: -11px;
+    right: -12px;
+    width: 310px;
+    height: 394px;
+    pointer-events: none;
+  }
+
+  /* ==========================================================================
+     CONCEPT C — "SCULPTED CURVED BINNACLE"
+     Oversized horizontal shift-bar + colossal 92px RPM + 3 massive 58px tiles;
+     architectural circular cutout & luminous Engine Health Aura around knob!
+     ========================================================================== */
+  .cc-cockpit {
+    width: 100%; height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .cc-top-deck {
+    height: 204px;
+    padding: 14px 128px 14px 18px; /* sweeps cleanly clear of upper-right knob */
+    border-top-right-radius: 96px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .cc-bar-segments {
+    display: grid;
+    grid-template-columns: repeat(24, 1fr);
+    gap: 5px;
+    height: 26px;
+  }
+  .cc-seg {
+    border-radius: 4px;
+    background: #172131;
+  }
+  .cc-seg.on-cyan { background: var(--cyan); }
+  .cc-seg.on-amber { background: var(--amber); }
+  .cc-seg.on-red { background: var(--crimson); }
+  .cc-hero-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .cc-rpm-col {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .cc-rpm-num {
+    font-family: var(--font-mono);
+    font-size: 92px;
+    font-weight: 800;
+    line-height: 0.88;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+  .cc-rpm-num.shift { color: var(--amber); }
+  .cc-rpm-num.redline { color: var(--crimson); }
+  .cc-rpm-unit {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: var(--ink-muted);
+  }
+  .cc-side-pills {
+    display: flex;
+    gap: 16px;
+    align-items: flex-end;
+  }
+  .cc-stat { text-align: right; }
+  .cc-stat-lbl { font-size: 13px; font-weight: 700; color: var(--ink-muted); letter-spacing: 0.08em; }
+  .cc-stat-val { font-family: var(--font-mono); font-size: 42px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+
+  .cc-bottom-deck {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.15fr;
+    gap: 11px;
+  }
+  .cc-card {
+    padding: 13px 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .cc-big-num {
+    font-family: var(--font-mono);
+    font-size: 58px;
+    font-weight: 800;
+    line-height: 0.96;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ==========================================================================
+     SHARED HIGH-VISIBILITY VIEWS 2, 3, 4 (ALL KNOB-SAFE + BIGGER FONTS!)
+     ========================================================================== */
+  .v-sensors {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .v-sensors-top {
+    height: 170px;
+    display: grid;
+    grid-template-columns: 444px 1fr;
+    gap: 10px;
+  }
+  .scope-card {
+    padding: 10px 13px;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .scope-wrap {
+    flex: 1;
+    background: #080c13;
+    border: 1px solid #1b2638;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .scope-wrap canvas { width: 100%; height: 100%; display: block; }
+
+  /* Fuel Trims top-right card cleanly insets around upper-right knob! */
+  .trims-card {
+    padding: 11px 104px 11px 14px;
+    border-top-right-radius: 56px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .trim-row { display: flex; flex-direction: column; gap: 6px; }
+  .trim-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .trim-lbl { font-size: 13.5px; font-weight: 700; color: var(--ink-secondary); }
+  .trim-val { font-family: var(--font-mono); font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .trim-track { height: 14px; background: var(--bg-track); border-radius: 6px; position: relative; overflow: hidden; }
+  .trim-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #475569; }
+  .trim-fill { position: absolute; top: 0; bottom: 0; background: var(--cyan); }
+
+  .pid-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .pid-tile {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 14px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    cursor: pointer;
+  }
+  .pid-tile.focused { border-color: var(--cyan); background: #101d2e; }
+  .pid-val {
+    font-family: var(--font-mono);
+    font-size: 42px;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .pid-u { font-size: 17px; font-weight: 700; color: var(--ink-secondary); margin-left: 4px; }
+
+  /* View 3: Codes (knob-safe header — RESCAN tucked left of knob halo) */
+  .v-codes {
+    width: 100%; height: 100%;
+    display: grid;
+    grid-template-columns: 274px 1fr;
+    gap: 12px;
+  }
+  .dtc-list {
+    padding: 12px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .dtc-item {
+    background: #0a0f17;
+    border: 1px solid #1d283a;
+    border-left: 5px solid var(--crimson);
+    border-radius: 9px;
+    padding: 12px 13px;
+    cursor: pointer;
+  }
+  .dtc-item.pending { border-left-color: var(--amber); }
+  .dtc-item.selected { background: #131e2e; border-color: var(--cyan); border-left-color: var(--crimson); }
+  .dtc-item.pending.selected { border-left-color: var(--amber); }
+  .dtc-code-sm { font-family: var(--font-mono); font-size: 30px; font-weight: 800; line-height: 1; }
+  .dtc-title-sm { font-size: 14.5px; color: var(--ink-secondary); margin-top: 5px; font-weight: 500; }
+
+  .dtc-detail {
+    padding: 15px 18px;
+    border-top-right-radius: 56px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .dtc-detail-head {
+    display: flex; align-items: center; gap: 12px;
+    padding-right: 92px; /* clear of upper-right knob! */
+    padding-bottom: 10px;
+    border-bottom: 1px solid #1b2638;
+  }
+  .dtc-hero { font-family: var(--font-mono); font-size: 50px; font-weight: 800; line-height: 1; }
+  .dtc-title-lg { font-size: 23px; font-weight: 700; margin-top: 12px; }
+  .dtc-desc-lg { font-size: 16px; line-height: 1.44; color: var(--ink-secondary); margin-top: 7px; }
+  .chips-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .check-chip {
+    font-family: var(--font-mono); font-size: 13.5px; font-weight: 600;
+    color: #dbe6f5; background: #131e2e; border: 1px solid #283850;
+    padding: 6px 11px; border-radius: 6px;
+  }
+  .btn-row { display: flex; gap: 10px; padding-top: 12px; border-top: 1px solid #1b2638; }
+  .act-btn {
+    flex: 1; height: 46px; border-radius: 9px;
+    font-family: var(--font-mono); font-size: 14px; font-weight: 800;
+    letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer;
+    border: 1px solid transparent;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn-cyan-solid { background: var(--cyan); color: #05080d; border-color: var(--cyan); }
+  .btn-cyan-out { background: var(--cyan-dim); color: var(--cyan); border-color: var(--cyan); }
+  .btn-danger { background: var(--crimson-dim); color: #fca5a5; border-color: rgba(239, 68, 68, 0.65); }
+  .btn-neutral { background: #131c29; color: var(--ink-primary); border-color: #2b3b52; }
+
+  /* View 4: Freeze + Connect (knob-safe banner + 3×2 40px tiles + huge SCAN BLUETOOTH CTA) */
+  .v-freeze {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .ff-banner {
+    height: 48px;
+    padding: 0 112px 0 15px; /* keeps status badge cleanly clear of knob */
+    border-top-right-radius: 44px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .ff-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .ff-tile {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .ff-tile.anomaly { border-color: rgba(245, 158, 11, 0.7); background: #19140c; }
+  .ff-val { font-family: var(--font-mono); font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .ff-tile.anomaly .ff-val { color: var(--amber); }
+
+  .connect-bar {
+    height: 86px;
+    padding: 12px 15px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .conn-meta { display: flex; gap: 26px; align-items: center; }
+  .conn-k { font-size: 12.5px; font-weight: 700; color: var(--ink-muted); letter-spacing: 0.08em; }
+  .conn-v { font-family: var(--font-mono); font-size: 16px; font-weight: 800; color: var(--ink-primary); margin-top: 2px; }
+  .conn-sub { font-family: var(--font-mono); font-size: 13px; color: var(--ink-secondary); margin-top: 2px; }
+  .scan-cta {
+    height: 52px; padding: 0 22px; border-radius: 10px;
+    background: var(--cyan); color: #05080d; border: none;
+    font-family: var(--font-mono); font-size: 15px; font-weight: 800;
+    letter-spacing: 0.05em; cursor: pointer; white-space: nowrap;
+  }
+
+  /* Bluetooth Devices Scanner Modal (Shifted slightly left of knob shadow!) */
+  .modal-backdrop {
+    position: absolute; inset: 0;
+    background: rgba(4, 6, 10, 0.88);
+    display: none;
+    align-items: center;
+    justify-content: flex-start;
+    padding-left: 44px; /* keeps entire modal 100% clear of upper-right knob! */
+    z-index: 22;
+  }
+  .modal-backdrop.open { display: flex; }
+  .bt-modal {
+    width: 604px;
+    background: #0f1622;
+    border: 2px solid var(--cyan);
+    border-radius: 14px;
+    padding: 18px 20px;
+    display: flex; flex-direction: column; gap: 13px;
+  }
+  .bt-title { font-size: 21px; font-weight: 800; }
+  .bt-rows { display: flex; flex-direction: column; gap: 9px; }
+  .bt-row {
+    background: #090e16;
+    border: 1px solid #1e2c40;
+    border-radius: 10px;
+    padding: 11px 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer;
+  }
+  .bt-row.selected { background: #132033; border-color: var(--cyan); }
+  .bt-name { font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .bt-mac { font-family: var(--font-mono); font-size: 13.5px; color: var(--ink-secondary); margin-top: 3px; }
+  .bt-rssi { font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--ink-secondary); display: flex; align-items: center; gap: 10px; }
+  .sig-bars { display: inline-flex; align-items: flex-end; gap: 3px; height: 20px; }
+  .sig-b { width: 5px; border-radius: 2px; background: #243247; }
+  .sig-b.on { background: var(--emerald); }
+  .sig-b.warn { background: var(--amber); }
+
+  /* ---- Side-by-Side 3-Concept Comparison Mode ---- */
+  .compare-stage {
+    display: none;
+    width: 100%;
+    max-width: 1700px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+  body.compare-mode .hardware-stage { display: none; }
+  body.compare-mode .compare-stage { display: grid; }
+  .cmp-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+  }
+  .cmp-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--cyan);
+  }
+  .cmp-viewport {
+    width: 520px;
+    height: 312px;
+    border: 1px solid #2a374b;
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+    background: #06080c;
+  }
+  .cmp-scaler {
+    width: 800px;
+    height: 480px;
+    transform: scale(0.65);
+    transform-origin: top left;
+  }
+  .kb-note {
+    margin-top: 12px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<div class="studio-bar">
+  <div class="studio-row">
+    <div class="studio-brand">
+      <h1>CAR THING HARDWARE-AWARE KNOB-BLEED CONCEPTS</h1>
+      <span class="studio-pill">800×480 · US IMPERIAL · XL FONTS</span>
+    </div>
+    <div class="btn-group">
+      <button class="ctrl-btn active" id="btnConceptA" onclick="setConcept('A')">A · Concentric Dial Halo</button>
+      <button class="ctrl-btn" id="btnConceptB" onclick="setConcept('B')">B · Knob-Hub Radial Tach</button>
+      <button class="ctrl-btn" id="btnConceptC" onclick="setConcept('C')">C · Sculpted Curved Binnacle</button>
+      <button class="ctrl-btn" id="btnCompare" onclick="toggleCompare()">Compare All 3</button>
+    </div>
+  </div>
+  <div class="studio-row">
+    <div class="btn-group">
+      <button class="ctrl-btn amber-active" id="btnParallaxDriver" onclick="setParallax('driver')">Knob Parallax: US Driver</button>
+      <button class="ctrl-btn" id="btnParallaxHeadon" onclick="setParallax('headon')">Dead-On Rim</button>
+      <button class="ctrl-btn" id="btnParallaxOff" onclick="setParallax('off')">Overlay Off</button>
+    </div>
+    <div class="btn-group">
+      <button class="ctrl-btn" id="btnBtModal" onclick="toggleBtModal()">BT Scanner Modal</button>
+      <button class="ctrl-btn warn-active" id="btnScFault" onclick="setScenario('fault')">2 DTCs</button>
+      <button class="ctrl-btn" id="btnScHot" onclick="setScenario('hot')">Redline / Hot</button>
+      <button class="ctrl-btn" id="btnNight" onclick="toggleNight()">Night Amber [M]</button>
+      <button class="ctrl-btn active" id="btnSim" onclick="toggleSim()">Sim: ON</button>
+    </div>
+  </div>
+  <div class="concept-desc" id="conceptDesc"></div>
+</div>
+
+<!-- Single Interactive Car Thing Hardware Stage -->
+<div class="hardware-stage">
+  <div class="top-hw-buttons">
+    <button class="hw-key" onclick="setView(0)">1 · COCKPIT</button>
+    <button class="hw-key" onclick="setView(1)">2 · SENSORS</button>
+    <button class="hw-key" onclick="setView(2)">3 · CODES</button>
+    <button class="hw-key wide" onclick="setView(3)">4 · FREEZE + CONNECT</button>
+    <button class="hw-key m-key" onclick="toggleNight()">M</button>
+  </div>
+
+  <div class="carthing-shell">
+    <div class="bezel-wrap">
+      <div class="ct-screen" id="mainScreen"></div>
+    </div>
+
+    <div class="right-deck">
+      <div class="phys-knob" id="physKnob" title="Scroll wheel to rotate dial (watch the hardware-bleed detent ring move!)" onclick="pressEnter()">
+        <div class="phys-knob-dot" id="physKnobDot"></div>
+        <div class="phys-knob-cap">
+          <span class="phys-knob-lbl">ROTARY</span>
+          <span class="phys-knob-sub">UPPER-RIGHT</span>
+        </div>
+      </div>
+      <button class="phys-back" onclick="pressBack()" title="Back [Esc]">↩</button>
+      <div class="phys-back-lbl">BACK [ESC]</div>
+    </div>
+  </div>
+
+  <div class="kb-note">
+    Keys <strong>[1]–[4]</strong> switch views · <strong>Scroll over Dial</strong> rotates the physical-bleed detent ring · <strong>[A]/[B]/[C]</strong> switch concepts · <strong>[M]</strong> Night Mode
+  </div>
+</div>
+
+<!-- Side-by-Side 3-Concept Comparison Stage -->
+<div class="compare-stage" id="compareStage"></div>
+
+<script>
+const CONCEPT_INFO = {
+  A: '<strong>Concept A — Concentric Dial Halo:</strong> Keeps the iconic left Hero Tachometer (76px RPM) and right 54px US-imperial stack, while curving a concentric <strong>Peripheral Shift-Light &amp; Rotary Detent Halo</strong> directly out from beneath the physical upper-right knob. Top tabs stop at x=642; top-right card cleanly sweeps inward so zero characters touch the knob shadow.',
+  B: '<strong>Concept B — Knob-Hub Radial Cluster (Boldest Hardware Bleed):</strong> Makes the <strong>physical circular knob itself the mechanical center of the tachometer</strong>. A thick 150° concentric RPM arc radiates outward around the dial, leaving the entire unobstructed left-center wide open for colossal <strong>86px RPM</strong>, <strong>46px MPH</strong>, and <strong>54px Coolant/Battery</strong> numbers.',
+  C: '<strong>Concept C — Sculpted Curved Binnacle (Maximum Legibility):</strong> Carves an architectural circular cutout around the upper-right knob edged with a live <strong>Engine Health Aura</strong> (cyan/amber/crimson), unlocking a bold horizontal shift-bar tach + the largest typography of all three (<strong>92px RPM</strong>, <strong>58px Coolant/Battery</strong>, <strong>52px O2</strong>).'
+};
+
+const state = {
+  concept: 'A',     // 'A' | 'B' | 'C'
+  view: 0,          // 0..3
+  parallax: 'driver', // 'driver' | 'headon' | 'off'
+  scenario: 'fault',  // 'fault' | 'hot'
+  night: false,
+  btModal: false,
+  sim: true,
+  dialAngle: 0,
+  selectedDtc: 0,
+  focusedPid: 0,
+  selectedBt: 0,
+  t: 0,
+  rpm: 2840,
+  speedMph: 48,
+  loadPct: 34,
+  throttlePct: 22.4,
+  coolantF: 196,
+  voltageV: 14.2,
+  o2s1: 0.78,
+  o2s2: 0.72,
+  stft: 1.6,
+  ltft: 2.3,
+  mafLbMin: 1.96,
+  intakeF: 82,
+  timingDeg: 18.5,
+  mapPsi: 6.7,
+  o2Hist1: [],
+  o2Hist2: [],
+};
+
+for (let i = 0; i < 56; i++) {
+  const p = i * 0.36;
+  state.o2Hist1.push(0.46 + 0.35 * Math.sin(p) + 0.04 * Math.sin(p * 2.5));
+  state.o2Hist2.push(0.71 + 0.03 * Math.sin(p * 0.45));
+}
+
+const DTCS = [
+  {
+    code: 'P0171', status: 'STORED · MIL', shortStatus: 'STORED', cls: 'stored',
+    title: 'System Too Lean (Bank 1)',
+    desc: 'Excess oxygen detected in Bank 1 exhaust stream. Combined fuel trim exceeded +25% lean correction limit at cruise.',
+    checks: ['Vacuum leak', 'Dirty MAF sensor', 'Weak fuel pump']
+  },
+  {
+    code: 'P0420', status: 'PENDING', shortStatus: 'PENDING', cls: 'pending',
+    title: 'Catalyst Efficiency Low (B1)',
+    desc: 'Downstream O2 (B1S2) waveform began mirroring upstream B1S1, indicating reduced Bank 1 catalyst oxygen storage.',
+    checks: ['Exhaust leak', 'Aged catalyst', 'O2 B1S2 sensor']
+  }
+];
+
+const BT_DEVICES = [
+  { name: 'Veepeak OBDCheck BLE+', mac: '00:1D:A5:68:98:8B', rssi: -52, bars: 4, linked: true, saved: true },
+  { name: 'IOS-Vlink BLE', mac: '8C:DE:52:41:7A:09', rssi: -67, bars: 3, linked: false, saved: false },
+  { name: 'OBDII-4.0', mac: '66:1E:11:9A:2C:44', rssi: -79, bars: 2, linked: false, saved: false },
+];
+
+function polar(cx, cy, r, deg) {
+  const rad = (deg * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+function arcD(cx, cy, r, a0, a1, sweepFlag = 1) {
+  const p0 = polar(cx, cy, r, a0);
+  const p1 = polar(cx, cy, r, a1);
+  const large = Math.abs(a1 - a0) > 180 ? 1 : 0;
+  return `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} A ${r} ${r} 0 ${large} ${sweepFlag} ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+}
+
+function accentColor() {
+  if (state.rpm >= 6800 || state.coolantF >= 225) return '#ef4444';
+  if (state.rpm >= 6000 || Math.abs(state.stft) > 10) return '#f59e0b';
+  return state.night ? '#e06c3a' : '#00dcff';
+}
+
+/* ---- Realistic Upper-Right Knob Occlusion Overlay (Preview Aid) ---- */
+function renderParallaxOverlay() {
+  if (state.parallax === 'off') return '';
+  // Physical knob center in 800×480 screen coordinates:
+  // Dead-on sits right outside the upper-right bezel; from a US left-hand-drive
+  // seat angle, the tall protruding rubber cylinder visually intrudes further left!
+  const isDriver = state.parallax === 'driver';
+  const cx = isDriver ? 812 : 842;
+  const cy = isDriver ? 104 : 108;
+  const rShadow = isDriver ? 124 : 92;
+  const rKnob = isDriver ? 106 : 78;
+  return `
+    <svg class="knob-occlusion-layer" viewBox="0 0 800 480" aria-hidden="true">
+      <defs>
+        <radialGradient id="knobShadowGrad" cx="65%" cy="45%" r="60%">
+          <stop offset="55%" stop-color="#000000" stop-opacity="0.88" />
+          <stop offset="82%" stop-color="#000000" stop-opacity="0.48" />
+          <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="knobBodyGrad" cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="#2a313d" stop-opacity="0.86" />
+          <stop offset="100%" stop-color="#0c0f14" stop-opacity="0.92" />
+        </radialGradient>
+      </defs>
+      <!-- Soft parallax shadow cast toward upper-right pixels -->
+      <circle cx="${cx - 10}" cy="${cy + 6}" r="${rShadow}" fill="url(#knobShadowGrad)" />
+      <!-- Physical protruding rubber rim silhouette -->
+      <circle cx="${cx}" cy="${cy}" r="${rKnob}" fill="url(#knobBodyGrad)" stroke="#475569" stroke-width="2" stroke-dasharray="6 5" opacity="0.9" />
+      <text x="${cx - rKnob + 16}" y="${cy - 4}" fill="#94a3b8" font-family="SF Mono, Menlo, monospace" font-size="10" font-weight="700" opacity="0.9">KNOB</text>
+      <text x="${cx - rKnob + 12}" y="${cy + 10}" fill="#64748b" font-family="SF Mono, Menlo, monospace" font-size="9" font-weight="700" opacity="0.9">SHADOW</text>
+    </svg>`;
+}
+
+/* ---- Hardware-Bleed Concentric Knob Halo (Concept A & C, + Views 2-4 of B) ---- */
+function renderKnobHalo(concept, view) {
+  if (concept === 'B' && view === 0) return ''; // Concept B Cockpit uses full Radial Tach!
+  const frac = Math.min(1, Math.max(0, state.rpm / 8000));
+  const col = accentColor();
+  // Local SVG coords (310×340 pinned top-right -> screen x = 490 + lx, y = ly)
+  // Physical knob axis at screen (842, 108) -> local (352, 108)
+  const cx = 352, cy = 96;
+  const rOuter = concept === 'C' ? 144 : 132;
+  const rDetent = rOuter - 16;
+  // Visible sweep across the upper-right glass corner: cleanly clears BATTERY ALT OK below
+  const aStart = 122, aEnd = 212;
+  const aLive = aStart + frac * (aEnd - aStart);
+
+  let ticks = '';
+  const step = 12;
+  const phase = ((state.dialAngle % step) + step) % step;
+  for (let a = aStart + phase; a <= aEnd; a += step) {
+    const p0 = polar(cx, cy, rDetent - 6, a);
+    const p1 = polar(cx, cy, rDetent + 3, a);
+    ticks += `<line x1="${p0.x.toFixed(1)}" y1="${p0.y.toFixed(1)}" x2="${p1.x.toFixed(1)}" y2="${p1.y.toFixed(1)}" stroke="${col}" stroke-width="2" opacity="0.5" />`;
+  }
+
+  // Concept C adds an architectural sculpted inner curved bezel glow
+  const rimWidth = concept === 'C' ? 6 : 10;
+  return `
+    <svg class="knob-bleed-svg" viewBox="0 0 310 340" aria-hidden="true">
+      <!-- Subtle dark radial cradle hugging the knob -->
+      <path d="${arcD(cx, cy, rOuter, aStart, aEnd, 1)}" fill="none" stroke="#182334" stroke-width="${rimWidth}" stroke-linecap="round" />
+      <!-- Live peripheral RPM / Engine Health Aura emerging from beneath the knob -->
+      <path d="${arcD(cx, cy, rOuter, aStart, aLive, 1)}" fill="none" stroke="${col}" stroke-width="${rimWidth}" stroke-linecap="round" />
+      <!-- Tactile rotary detent ring synced to physical dial rotation -->
+      ${ticks}
+      <!-- Outer hairline hardware accent -->
+      <path d="${arcD(cx, cy, rOuter + 12, aStart + 6, aEnd - 6, 1)}" fill="none" stroke="${col}" stroke-width="1.5" opacity="0.28" />
+    </svg>`;
+}
+
+/* ---- Concept B Signature: Physical Knob-Centered 150° Concentric Tachometer ---- */
+function renderConceptBRadialTach() {
+  const frac = Math.min(1, Math.max(0, state.rpm / 8000));
+  const col = accentColor();
+  // SVG is 310×394 pinned to right edge of body; knob hub at local (348, 126)
+  const cx = 350, cy = 132, r = 188;
+  // Sweeps from 102° (lower-left of knob, 0k RPM) up to 204° (upper-left of knob, 8k RPM)
+  const a0 = 102, a1 = 204;
+  const aVal = a0 + frac * (a1 - a0);
+  const a6 = a0 + (6000 / 8000) * (a1 - a0);
+  const a68 = a0 + (6800 / 8000) * (a1 - a0);
+  const cap = polar(cx, cy, r, aVal);
+
+  let ticks = '';
+  for (let i = 0; i <= 8; i++) {
+    const a = a0 + (i / 8) * (a1 - a0);
+    const pIn = polar(cx, cy, r - 20, a);
+    const pOut = polar(cx, cy, r + 15, a);
+    const pLbl = polar(cx, cy, r + 33, a);
+    const tCol = i >= 7 ? '#ef4444' : i >= 6 ? '#f59e0b' : '#586c87';
+    const lCol = i >= 7 ? '#f87171' : i >= 6 ? '#fbbf24' : '#94a3b8';
+    ticks += `<line x1="${pIn.x.toFixed(1)}" y1="${pIn.y.toFixed(1)}" x2="${pOut.x.toFixed(1)}" y2="${pOut.y.toFixed(1)}" stroke="${tCol}" stroke-width="2.4" />`;
+    ticks += `<text x="${pLbl.x.toFixed(1)}" y="${(pLbl.y + 6).toFixed(1)}" text-anchor="middle" fill="${lCol}" font-family="SF Mono, Menlo, monospace" font-size="17" font-weight="800">${i}</text>`;
+  }
+
+  // Inner tactile rotary ticks right around the knob rim
+  let innerTicks = '';
+  const phase = ((state.dialAngle % 10) + 10) % 10;
+  for (let a = a0 + phase; a <= a1; a += 10) {
+    const q0 = polar(cx, cy, r - 42, a);
+    const q1 = polar(cx, cy, r - 32, a);
+    innerTicks += `<line x1="${q0.x.toFixed(1)}" y1="${q0.y.toFixed(1)}" x2="${q1.x.toFixed(1)}" y2="${q1.y.toFixed(1)}" stroke="${col}" stroke-width="2" opacity="0.45" />`;
+  }
+
+  return `
+    <svg class="cb-radial-overlay" viewBox="0 0 310 394" aria-label="Knob-Hub Radial Tachometer">
+      <!-- Track centered on the physical knob -->
+      <path d="${arcD(cx, cy, r, a0, a1, 1)}" fill="none" stroke="#172233" stroke-width="28" stroke-linecap="butt" />
+      <!-- Shift & Redline outer warning arcs -->
+      <path d="${arcD(cx, cy, r + 19, a6, a68, 1)}" fill="none" stroke="#f59e0b" stroke-width="6" />
+      <path d="${arcD(cx, cy, r + 19, a68, a1, 1)}" fill="none" stroke="#ef4444" stroke-width="6" />
+      <!-- Live sweeping RPM arc radiating around the knob -->
+      <path d="${arcD(cx, cy, r, a0, aVal, 1)}" fill="none" stroke="${col}" stroke-width="28" stroke-linecap="butt" />
+      ${ticks}
+      ${innerTicks}
+      <circle cx="${cap.x.toFixed(1)}" cy="${cap.y.toFixed(1)}" r="6.5" fill="#ffffff" />
+      <text x="155" y="372" fill="#6e7f97" font-family="SF Mono, Menlo, monospace" font-size="12" font-weight="800" letter-spacing="1.5">RPM × 1000</text>
+    </svg>`;
+}
+
+/* ---- Standard Left Hero Tachometer SVG (Concept A) ---- */
+function renderLeftHeroTach() {
+  const cx = 204, cy = 158, r = 138, a0 = -205, sweep = 230;
+  const frac = Math.min(1, Math.max(0, state.rpm / 8000));
+  const aVal = a0 + frac * sweep;
+  const a6 = a0 + (6000 / 8000) * sweep;
+  const a68 = a0 + (6800 / 8000) * sweep;
+  const col = accentColor();
+  const cap = polar(cx, cy, r, aVal);
+
+  let ticks = '';
+  for (let i = 0; i <= 16; i++) {
+    const a = a0 + (i / 16) * sweep;
+    const major = i % 2 === 0;
+    const p0 = polar(cx, cy, major ? r - 17 : r - 11, a);
+    const p1 = polar(cx, cy, r + 12, a);
+    const rpmTick = (i / 2) * 1000;
+    const tCol = rpmTick >= 6800 ? '#ef4444' : rpmTick >= 6000 ? '#f59e0b' : major ? '#586c87' : '#263448';
+    ticks += `<line x1="${p0.x.toFixed(1)}" y1="${p0.y.toFixed(1)}" x2="${p1.x.toFixed(1)}" y2="${p1.y.toFixed(1)}" stroke="${tCol}" stroke-width="${major ? 2.4 : 1.3}" />`;
+    if (major) {
+      const lp = polar(cx, cy, r - 31, a);
+      const lCol = rpmTick >= 6800 ? '#f87171' : rpmTick >= 6000 ? '#fbbf24' : '#8da0ba';
+      ticks += `<text x="${lp.x.toFixed(1)}" y="${(lp.y + 6).toFixed(1)}" text-anchor="middle" fill="${lCol}" font-family="SF Mono, Menlo, monospace" font-size="16" font-weight="800">${i / 2}</text>`;
+    }
+  }
+  return `
+    <svg width="408" height="270" viewBox="0 0 408 270" aria-label="RPM Tachometer">
+      <path d="${arcD(cx, cy, r, a0, a0 + sweep, 1)}" fill="none" stroke="#182334" stroke-width="26" />
+      <path d="${arcD(cx, cy, r + 19, a6, a68, 1)}" fill="none" stroke="#f59e0b" stroke-width="6" />
+      <path d="${arcD(cx, cy, r + 19, a68, a0 + sweep, 1)}" fill="none" stroke="#ef4444" stroke-width="6" />
+      <path d="${arcD(cx, cy, r, a0, aVal, 1)}" fill="none" stroke="${col}" stroke-width="26" />
+      ${ticks}
+      <circle cx="${cap.x.toFixed(1)}" cy="${cap.y.toFixed(1)}" r="6" fill="#ffffff" />
+    </svg>`;
+}
+
+function sparkPoints(w, h) {
+  const sl = state.o2Hist1.slice(-34);
+  return sl.map((v, i) => `${((i / (sl.length - 1)) * (w - 6) + 3).toFixed(1)},${(h - 5 - v * (h - 10)).toFixed(1)}`).join(' ');
+}
+
+function coolantTag() {
+  if (state.coolantF >= 223) return { txt: 'HOT', cls: 'tag-crit', col: '#ef4444' };
+  if (state.coolantF < 158) return { txt: 'WARMUP', cls: 'tag-cyan', col: 'var(--ink-primary)' };
+  return { txt: 'OK', cls: 'tag-ok', col: 'var(--ink-primary)' };
+}
+function voltTag() {
+  if (state.voltageV < 12.2) return { txt: 'LOW', cls: 'tag-crit', col: '#ef4444' };
+  return { txt: 'ALT OK', cls: 'tag-ok', col: 'var(--ink-primary)' };
+}
+function rpmTag() {
+  if (state.rpm >= 6800) return { txt: 'REDLINE', cls: 'tag-crit', vcls: 'redline' };
+  if (state.rpm >= 6000) return { txt: 'SHIFT', cls: 'tag-warn', vcls: 'shift' };
+  return { txt: 'CLOSED LOOP', cls: 'tag-cyan', vcls: '' };
+}
+
+function renderCockpit(concept) {
+  const ct = coolantTag();
+  const vt = voltTag();
+  const rt = rpmTag();
+  const cPip = Math.max(3, Math.min(97, ((state.coolantF - 104) / 144) * 100)).toFixed(1);
+  const vPip = Math.max(3, Math.min(97, ((state.voltageV - 11.0) / 4.5) * 100)).toFixed(1);
+  const sSign = state.stft >= 0 ? '+' : '';
+  const sparkCol = state.night ? '#e06c3a' : '#00dcff';
+
+  if (concept === 'A') {
+    return `
+      <div class="ca-cockpit">
+        <div class="card ca-tach-card">
+          <div class="card-head">
+            <span class="card-lbl">RPM</span>
+            <span class="tag ${rt.cls}">${rt.txt}</span>
+          </div>
+          <div class="ca-tach-stage">
+            ${renderLeftHeroTach()}
+            <div class="ca-rpm-center">
+              <div class="ca-rpm-val ${rt.vcls}">${Math.round(state.rpm).toLocaleString('en-US')}</div>
+              <div class="ca-rpm-sub">RPM</div>
+            </div>
+          </div>
+          <div class="ca-substats">
+            <div class="substat-pill">
+              <span class="substat-k">SPEED</span>
+              <span class="substat-v">${Math.round(state.speedMph)}<span class="substat-u">MPH</span></span>
+            </div>
+            <div class="substat-pill">
+              <span class="substat-k">LOAD</span>
+              <span class="substat-v">${Math.round(state.loadPct)}<span class="substat-u">%</span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ca-rail">
+          <div class="card ca-metric knob-clear">
+            <div class="card-head">
+              <span class="card-lbl">COOLANT</span>
+              <span class="tag ${ct.cls}">${ct.txt}</span>
+            </div>
+            <div class="big-val" style="color:${ct.col}">${Math.round(state.coolantF)}<span class="big-unit">°F</span></div>
+            <div class="range-bar"><div class="range-temp"></div><div class="range-pip" style="left:${cPip}%"></div></div>
+          </div>
+
+          <div class="card ca-metric">
+            <div class="card-head">
+              <span class="card-lbl">BATTERY</span>
+              <span class="tag ${vt.cls}">${vt.txt}</span>
+            </div>
+            <div class="big-val" style="color:${vt.col}">${state.voltageV.toFixed(1)}<span class="big-unit">V</span></div>
+            <div class="range-bar"><div class="range-volt"></div><div class="range-pip" style="left:${vPip}%"></div></div>
+          </div>
+
+          <div class="card ca-metric">
+            <div class="card-head">
+              <span class="card-lbl">O2 B1·S1</span>
+              <span class="tag ${Math.abs(state.stft) > 10 ? 'tag-warn' : 'tag-cyan'}">STFT ${sSign}${state.stft.toFixed(1)}%</span>
+            </div>
+            <div class="o2-inline">
+              <div class="o2-big">${state.o2s1.toFixed(2)}<span class="big-unit">V</span></div>
+              <div class="spark-box">
+                <svg width="146" height="52" viewBox="0 0 146 52">
+                  <line x1="0" y1="26" x2="146" y2="26" stroke="#253449" stroke-dasharray="4 4" />
+                  <polyline fill="none" stroke="${sparkCol}" stroke-width="2.6" stroke-linejoin="round" points="${sparkPoints(146, 52)}" />
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  if (concept === 'B') {
+    return `
+      <div class="cb-cockpit">
+        <div class="card cb-hero-rpm">
+          <div>
+            <div class="card-lbl" style="margin-bottom:6px;">ENGINE RPM</div>
+            <div class="cb-rpm-num ${rt.vcls}">${Math.round(state.rpm).toLocaleString('en-US')}</div>
+          </div>
+          <div class="cb-rpm-meta">
+            <span class="tag ${rt.cls}">${rt.txt}</span>
+            <div class="cb-speed-block">
+              <div class="card-lbl" style="font-size:12px;">SPEED · LOAD ${Math.round(state.loadPct)}%</div>
+              <div class="cb-speed-val">${Math.round(state.speedMph)}<span class="big-unit">MPH</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cb-mid-grid">
+          <div class="card ca-metric">
+            <div class="card-head">
+              <span class="card-lbl">COOLANT</span>
+              <span class="tag ${ct.cls}">${ct.txt}</span>
+            </div>
+            <div class="big-val" style="color:${ct.col}">${Math.round(state.coolantF)}<span class="big-unit">°F</span></div>
+            <div class="range-bar"><div class="range-temp"></div><div class="range-pip" style="left:${cPip}%"></div></div>
+          </div>
+          <div class="card ca-metric">
+            <div class="card-head">
+              <span class="card-lbl">BATTERY</span>
+              <span class="tag ${vt.cls}">${vt.txt}</span>
+            </div>
+            <div class="big-val" style="color:${vt.col}">${state.voltageV.toFixed(1)}<span class="big-unit">V</span></div>
+            <div class="range-bar"><div class="range-volt"></div><div class="range-pip" style="left:${vPip}%"></div></div>
+          </div>
+        </div>
+
+        <div class="card cb-o2-strip">
+          <div>
+            <div class="card-lbl">O2 B1·S1</div>
+            <div class="o2-big" style="margin-top:2px;">${state.o2s1.toFixed(2)}<span class="big-unit">V</span></div>
+          </div>
+          <span class="tag ${Math.abs(state.stft) > 10 ? 'tag-warn' : 'tag-cyan'}">STFT ${sSign}${state.stft.toFixed(1)}%</span>
+          <div class="spark-box" style="width:210px; height:58px;">
+            <svg width="210" height="58" viewBox="0 0 210 58">
+              <line x1="0" y1="29" x2="210" y2="29" stroke="#253449" stroke-dasharray="4 4" />
+              <polyline fill="none" stroke="${sparkCol}" stroke-width="2.8" stroke-linejoin="round" points="${sparkPoints(210, 58)}" />
+            </svg>
+          </div>
+        </div>
+
+        ${renderConceptBRadialTach()}
+      </div>`;
+  }
+
+  // Concept C: Sculpted Curved Binnacle — MAXIMUM SIZE NUMBERS
+  const lit = Math.round((state.rpm / 8000) * 24);
+  let segs = '';
+  for (let i = 0; i < 24; i++) {
+    let c = 'cc-seg';
+    if (i < lit) c += i >= 20 ? ' on-red' : i >= 17 ? ' on-amber' : ' on-cyan';
+    segs += `<div class="${c}"></div>`;
+  }
+  return `
+    <div class="cc-cockpit">
+      <div class="card cc-top-deck">
+        <div class="card-head">
+          <span class="card-lbl">RPM SHIFT BAR</span>
+          <span class="tag ${rt.cls}">${rt.txt}</span>
+        </div>
+        <div class="cc-bar-segments">${segs}</div>
+        <div class="cc-hero-row">
+          <div class="cc-rpm-col">
+            <span class="cc-rpm-num ${rt.vcls}">${Math.round(state.rpm).toLocaleString('en-US')}</span>
+            <span class="cc-rpm-unit">RPM</span>
+          </div>
+          <div class="cc-side-pills">
+            <div class="cc-stat">
+              <div class="cc-stat-lbl">SPEED</div>
+              <div class="cc-stat-val">${Math.round(state.speedMph)}<span class="substat-u">MPH</span></div>
+            </div>
+            <div class="cc-stat">
+              <div class="cc-stat-lbl">LOAD</div>
+              <div class="cc-stat-val">${Math.round(state.loadPct)}<span class="substat-u">%</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cc-bottom-deck">
+        <div class="card cc-card">
+          <div class="card-head">
+            <span class="card-lbl">COOLANT</span>
+            <span class="tag ${ct.cls}">${ct.txt}</span>
+          </div>
+          <div class="cc-big-num" style="color:${ct.col}">${Math.round(state.coolantF)}<span class="big-unit">°F</span></div>
+          <div class="range-bar"><div class="range-temp"></div><div class="range-pip" style="left:${cPip}%"></div></div>
+        </div>
+
+        <div class="card cc-card">
+          <div class="card-head">
+            <span class="card-lbl">BATTERY</span>
+            <span class="tag ${vt.cls}">${vt.txt}</span>
+          </div>
+          <div class="cc-big-num" style="color:${vt.col}">${state.voltageV.toFixed(1)}<span class="big-unit">V</span></div>
+          <div class="range-bar"><div class="range-volt"></div><div class="range-pip" style="left:${vPip}%"></div></div>
+        </div>
+
+        <div class="card cc-card">
+          <div class="card-head">
+            <span class="card-lbl">O2 B1·S1</span>
+            <span class="tag ${Math.abs(state.stft) > 10 ? 'tag-warn' : 'tag-cyan'}">STFT ${sSign}${state.stft.toFixed(1)}%</span>
+          </div>
+          <div class="o2-inline">
+            <div class="cc-big-num" style="font-size:50px;">${state.o2s1.toFixed(2)}<span class="big-unit">V</span></div>
+            <div class="spark-box" style="width:108px; height:48px;">
+              <svg width="108" height="48" viewBox="0 0 108 48">
+                <line x1="0" y1="24" x2="108" y2="24" stroke="#253449" stroke-dasharray="4 4" />
+                <polyline fill="none" stroke="${sparkCol}" stroke-width="2.6" stroke-linejoin="round" points="${sparkPoints(108, 48)}" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderSensors() {
+  const sSign = state.stft >= 0 ? '+' : '';
+  const lSign = state.ltft >= 0 ? '+' : '';
+  const trimPct = v => Math.min(50, (Math.abs(v) / 25) * 50).toFixed(1);
+  const trimLeft = v => v >= 0 ? '50%' : `${(50 - Number(trimPct(v))).toFixed(1)}%`;
+  const highTrim = Math.abs(state.stft) > 10 || Math.abs(state.ltft) > 10;
+  const pids = [
+    { lbl: 'MAF', val: state.mafLbMin.toFixed(2), u: 'lb/min' },
+    { lbl: 'INTAKE', val: String(Math.round(state.intakeF)), u: '°F' },
+    { lbl: 'TIMING', val: `+${state.timingDeg.toFixed(1)}`, u: '°' },
+    { lbl: 'MAP', val: state.mapPsi.toFixed(1), u: 'psi' },
+    { lbl: 'THROTTLE', val: state.throttlePct.toFixed(1), u: '%' },
+    { lbl: 'LOAD', val: state.loadPct.toFixed(1), u: '%' },
+  ];
+  return `
+    <div class="v-sensors">
+      <div class="v-sensors-top">
+        <div class="card scope-card">
+          <div class="card-head">
+            <span class="card-lbl">O2 WAVEFORM</span>
+            <span class="mono" style="font-size:13px; font-weight:700; color:var(--ink-secondary)">
+              <span style="color:var(--cyan)">S1 ${state.o2s1.toFixed(2)}V</span> · <span style="color:var(--emerald)">S2 ${state.o2s2.toFixed(2)}V</span>
+            </span>
+          </div>
+          <div class="scope-wrap"><canvas class="o2-canvas" width="836" height="240"></canvas></div>
+        </div>
+
+        <div class="card trims-card">
+          <div class="card-head">
+            <span class="card-lbl">TRIMS</span>
+            <span class="tag ${highTrim ? 'tag-warn' : 'tag-ok'}">${highTrim ? 'LEAN' : 'OK'}</span>
+          </div>
+          <div class="trim-row">
+            <div class="trim-head"><span class="trim-lbl">STFT B1</span><span class="trim-val">${sSign}${state.stft.toFixed(1)}%</span></div>
+            <div class="trim-track"><div class="trim-mid"></div><div class="trim-fill" style="left:${trimLeft(state.stft)};width:${trimPct(state.stft)}%;background:${Math.abs(state.stft) > 10 ? '#f59e0b' : 'var(--cyan)'}"></div></div>
+          </div>
+          <div class="trim-row">
+            <div class="trim-head"><span class="trim-lbl">LTFT B1</span><span class="trim-val">${lSign}${state.ltft.toFixed(1)}%</span></div>
+            <div class="trim-track"><div class="trim-mid"></div><div class="trim-fill" style="left:${trimLeft(state.ltft)};width:${trimPct(state.ltft)}%;background:${Math.abs(state.ltft) > 10 ? '#f59e0b' : 'var(--cyan)'}"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pid-grid">
+        ${pids.map((p, i) => `
+          <div class="pid-tile ${i === state.focusedPid ? 'focused' : ''}" onclick="state.focusedPid=${i}; renderAll()">
+            <span class="card-lbl">${p.lbl}</span>
+            <div class="pid-val">${p.val}<span class="pid-u">${p.u}</span></div>
+          </div>`).join('')}
+      </div>
+    </div>`;
+}
+
+function renderCodes() {
+  const sel = DTCS[state.selectedDtc];
+  return `
+    <div class="v-codes">
+      <div class="card dtc-list">
+        <div class="card-head">
+          <span class="card-lbl">CODES (${DTCS.length})</span>
+          <span class="tag tag-crit">MIL ON</span>
+        </div>
+        ${DTCS.map((d, i) => `
+          <div class="dtc-item ${d.cls} ${i === state.selectedDtc ? 'selected' : ''}" onclick="state.selectedDtc=${i}; renderAll()">
+            <div class="card-head">
+              <span class="dtc-code-sm">${d.code}</span>
+              <span class="tag ${d.cls === 'pending' ? 'tag-warn' : 'tag-crit'}">${d.shortStatus}</span>
+            </div>
+            <div class="dtc-title-sm">${d.title}</div>
+          </div>`).join('')}
+      </div>
+
+      <div class="card dtc-detail">
+        <div>
+          <div class="dtc-detail-head">
+            <span class="dtc-hero">${sel.code}</span>
+            <span class="tag ${sel.cls === 'pending' ? 'tag-warn' : 'tag-crit'}">${sel.status}</span>
+            <button class="ctrl-btn" style="margin-left:auto; font-size:13px; padding:7px 13px;">RESCAN</button>
+          </div>
+          <div class="dtc-title-lg">${sel.title}</div>
+          <div class="dtc-desc-lg">${sel.desc}</div>
+          <div class="chips-row">${sel.checks.map(c => `<span class="check-chip">${c}</span>`).join('')}</div>
+        </div>
+        <div class="btn-row">
+          <button class="act-btn btn-cyan-out" onclick="setView(3)">FREEZE FRAME</button>
+          <button class="act-btn btn-danger">CLEAR CODES</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderFreeze() {
+  const cells = [
+    { lbl: 'RPM', val: '2,150', u: 'RPM', anom: false, note: '' },
+    { lbl: 'SPEED', val: '38', u: 'MPH', anom: false, note: '' },
+    { lbl: 'COOLANT', val: '192', u: '°F', anom: false, note: '' },
+    { lbl: 'LOAD', val: '42.0', u: '%', anom: false, note: '' },
+    { lbl: 'STFT B1', val: '+18.8', u: '%', anom: true, note: '▲ LEAN' },
+    { lbl: 'LTFT B1', val: '+14.1', u: '%', anom: true, note: '▲ HIGH' },
+  ];
+  return `
+    <div class="v-freeze">
+      <div class="card ff-banner">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <span class="card-lbl">FREEZE FRAME</span>
+          <span class="tag tag-crit" style="font-size:14px;">P0171</span>
+        </div>
+        <span class="tag tag-warn">LEAN EVENT</span>
+      </div>
+
+      <div class="ff-grid">
+        ${cells.map(c => `
+          <div class="ff-tile ${c.anom ? 'anomaly' : ''}">
+            <div class="card-head">
+              <span class="card-lbl">${c.lbl}</span>
+              ${c.note ? `<span class="tag tag-warn">${c.note}</span>` : ''}
+            </div>
+            <div class="ff-val">${c.val}<span class="pid-u">${c.u}</span></div>
+          </div>`).join('')}
+      </div>
+
+      <div class="card connect-bar">
+        <div class="conn-meta">
+          <div>
+            <div class="conn-k">AUTO-CONNECT ADAPTER</div>
+            <div class="conn-v">Veepeak BLE+ · SAVED</div>
+            <div class="conn-sub">00:1D:A5:68:98:8B</div>
+          </div>
+          <div>
+            <div class="conn-k">PROTOCOL</div>
+            <div class="conn-v">ISO 15765-4 CAN</div>
+            <div class="conn-sub">500k · 14 Hz</div>
+          </div>
+        </div>
+        <button class="scan-cta" onclick="toggleBtModal(true)">SCAN BLUETOOTH</button>
+      </div>
+    </div>`;
+}
+
+function renderBtModal() {
+  return `
+    <div class="modal-backdrop ${state.btModal ? 'open' : ''}" onclick="if(event.target===this)toggleBtModal(false)">
+      <div class="bt-modal">
+        <div class="card-head">
+          <span class="bt-title">Bluetooth Devices Scanner</span>
+          <span class="tag tag-cyan">3 FOUND · BY SIGNAL</span>
+        </div>
+        <div class="bt-rows">
+          ${BT_DEVICES.map((d, i) => `
+            <div class="bt-row ${i === state.selectedBt ? 'selected' : ''}" onclick="state.selectedBt=${i}; renderAll()">
+              <div>
+                <div class="bt-name">
+                  <span>${d.name}</span>
+                  ${d.linked ? '<span class="tag tag-ok">LINKED</span>' : ''}
+                  ${d.saved ? '<span class="tag tag-cyan">AUTO</span>' : ''}
+                </div>
+                <div class="bt-mac">${d.mac} · BLE</div>
+              </div>
+              <div class="bt-rssi">
+                <span>${d.rssi} dBm</span>
+                <span class="sig-bars">
+                  ${[8, 12, 16, 20].map((h, idx) => `<span class="sig-b ${idx < d.bars ? (d.bars <= 2 ? 'warn' : 'on') : ''}" style="height:${h}px"></span>`).join('')}
+                </span>
+              </div>
+            </div>`).join('')}
+        </div>
+        <div class="btn-row" style="border:none; padding-top:4px;">
+          <button class="act-btn btn-neutral">RESCAN</button>
+          <button class="act-btn btn-neutral">AUTO</button>
+          <button class="act-btn btn-cyan-solid" onclick="toggleBtModal(false)">CONNECT</button>
+          <button class="act-btn btn-neutral" onclick="toggleBtModal(false)">CLOSE</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderScreenHTML(concept, view) {
+  const tabs = [
+    { k: '1', lbl: 'COCKPIT' },
+    { k: '2', lbl: 'SENSORS' },
+    { k: '3', lbl: 'CODES', pill: '2' },
+    { k: '4', lbl: 'FREEZE + CONNECT' },
+  ];
+  const body = view === 0 ? renderCockpit(concept) : view === 1 ? renderSensors() : view === 2 ? renderCodes() : renderFreeze();
+  return `
+    <div class="ct-topbar">
+      ${tabs.map((t, i) => `
+        <button class="ct-tab ${i === view ? 'active' : ''}" onclick="setView(${i})">
+          <span class="ct-tab-key">${t.k}</span>
+          <span>${t.lbl}</span>
+          ${t.pill ? `<span class="dtc-pill">${t.pill}</span>` : ''}
+        </button>`).join('')}
+    </div>
+    ${renderKnobHalo(concept, view)}
+    <div class="ct-body">${body}</div>
+    <div class="ct-footer">
+      <div class="footer-left">
+        <span><span style="color:var(--emerald)">●</span> BLE · Veepeak · CAN 500k · 14 Hz</span>
+      </div>
+      <div class="footer-right">
+        <span class="footer-clock">09:42</span>
+        <span>v1.0.0</span>
+      </div>
+    </div>
+    ${renderBtModal()}
+    ${renderParallaxOverlay()}`;
+}
+
+function paintCanvas(root) {
+  const canvas = root.querySelector('.o2-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width / 2, h = canvas.height / 2;
+  ctx.save();
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const g = 46;
+  ctx.strokeStyle = '#192436';
+  ctx.lineWidth = 1;
+  [0.2, 0.8].forEach(v => {
+    const y = h - v * (h - 16) - 8;
+    ctx.beginPath(); ctx.moveTo(g, y); ctx.lineTo(w - 4, y); ctx.stroke();
+  });
+  const yMid = h - 0.45 * (h - 16) - 8;
+  ctx.save(); ctx.strokeStyle = '#334155'; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(g, yMid); ctx.lineTo(w - 4, yMid); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#7b8ea8';
+  ctx.font = '700 12px SF Mono, Menlo, monospace';
+  ctx.fillText('1.0V', 4, 15);
+  ctx.fillText('0.45', 4, yMid + 4);
+  ctx.fillText('0.0V', 4, h - 5);
+  const draw = (arr, col, lw) => {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    arr.forEach((v, i) => {
+      const x = g + (i / (arr.length - 1)) * (w - g - 6);
+      const y = h - Math.max(0, Math.min(1, v)) * (h - 16) - 8;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+  draw(state.o2Hist2, '#10b981', 2.6);
+  draw(state.o2Hist1, state.night ? '#e06c3a' : '#00dcff', 3.2);
+  ctx.restore();
+}
+
+function renderAll() {
+  document.getElementById('conceptDesc').innerHTML = CONCEPT_INFO[state.concept];
+  ['A', 'B', 'C'].forEach(k => {
+    document.getElementById('btnConcept' + k).classList.toggle('active', !document.body.classList.contains('compare-mode') && state.concept === k);
+  });
+  document.getElementById('btnCompare').classList.toggle('active', document.body.classList.contains('compare-mode'));
+  document.getElementById('btnBtModal').classList.toggle('active', state.btModal);
+
+  const main = document.getElementById('mainScreen');
+  main.classList.toggle('night-mode', state.night);
+  main.innerHTML = renderScreenHTML(state.concept, state.view);
+  paintCanvas(main);
+
+  if (document.body.classList.contains('compare-mode')) {
+    const stage = document.getElementById('compareStage');
+    const titles = {
+      A: 'CONCEPT A · CONCENTRIC DIAL HALO',
+      B: 'CONCEPT B · KNOB-HUB RADIAL TACH',
+      C: 'CONCEPT C · SCULPTED CURVED BINNACLE'
+    };
+    stage.innerHTML = ['A', 'B', 'C'].map(c => `
+      <div class="cmp-col">
+        <div class="cmp-head">
+          <span>${titles[c]}</span>
+          <button class="ctrl-btn" onclick="setConcept('${c}')">Inspect 1:1</button>
+        </div>
+        <div class="cmp-viewport">
+          <div class="cmp-scaler">
+            <div class="ct-screen ${state.night ? 'night-mode' : ''}">${renderScreenHTML(c, state.view)}</div>
+          </div>
+        </div>
+      </div>`).join('');
+    stage.querySelectorAll('.ct-screen').forEach(paintCanvas);
+  }
+}
+
+function setConcept(c) {
+  state.concept = c;
+  document.body.classList.remove('compare-mode');
+  renderAll();
+}
+function toggleCompare() {
+  document.body.classList.toggle('compare-mode');
+  renderAll();
+}
+function setView(v) {
+  state.view = v;
+  state.btModal = false;
+  renderAll();
+}
+function setParallax(mode) {
+  state.parallax = mode;
+  document.getElementById('btnParallaxDriver').className = 'ctrl-btn' + (mode === 'driver' ? ' amber-active' : '');
+  document.getElementById('btnParallaxHeadon').className = 'ctrl-btn' + (mode === 'headon' ? ' amber-active' : '');
+  document.getElementById('btnParallaxOff').className = 'ctrl-btn' + (mode === 'off' ? ' active' : '');
+  renderAll();
+}
+function setScenario(sc) {
+  state.scenario = sc;
+  document.getElementById('btnScFault').className = 'ctrl-btn' + (sc === 'fault' ? ' warn-active' : '');
+  document.getElementById('btnScHot').className = 'ctrl-btn' + (sc === 'hot' ? ' warn-active' : '');
+  if (sc === 'hot') {
+    state.rpm = 7020; state.speedMph = 76; state.loadPct = 89; state.coolantF = 232; state.voltageV = 11.9; state.stft = 14.8; state.ltft = 12.5;
+  } else {
+    state.rpm = 2840; state.speedMph = 48; state.loadPct = 34; state.coolantF = 196; state.voltageV = 14.2; state.stft = 1.6; state.ltft = 2.3;
+  }
+  renderAll();
+}
+function toggleBtModal(force) {
+  state.btModal = typeof force === 'boolean' ? force : !state.btModal;
+  renderAll();
+}
+function toggleNight() {
+  state.night = !state.night;
+  document.getElementById('btnNight').classList.toggle('active', state.night);
+  renderAll();
+}
+function toggleSim() {
+  state.sim = !state.sim;
+  const b = document.getElementById('btnSim');
+  b.textContent = `Sim: ${state.sim ? 'ON' : 'PAUSED'}`;
+  b.classList.toggle('active', state.sim);
+}
+function rotateDial(dir) {
+  state.dialAngle += dir * 20;
+  document.getElementById('physKnobDot').style.transform = `translateX(-50%) rotate(${state.dialAngle}deg)`;
+  if (state.btModal) {
+    state.selectedBt = (state.selectedBt + dir + BT_DEVICES.length) % BT_DEVICES.length;
+  } else if (state.view === 2) {
+    state.selectedDtc = (state.selectedDtc + dir + DTCS.length) % DTCS.length;
+  } else if (state.view === 1) {
+    state.focusedPid = (state.focusedPid + dir + 6) % 6;
+  }
+  renderAll();
+}
+function pressEnter() {
+  if (state.btModal) toggleBtModal(false);
+  else if (state.view === 3) toggleBtModal(true);
+  else if (state.view === 2) setView(3);
+}
+function pressBack() {
+  if (state.btModal) toggleBtModal(false);
+  else if (state.view !== 0) setView(0);
+}
+
+window.addEventListener('keydown', e => {
+  if (e.key === '1') setView(0);
+  else if (e.key === '2') setView(1);
+  else if (e.key === '3') setView(2);
+  else if (e.key === '4') setView(3);
+  else if (e.key === 'a' || e.key === 'A') setConcept('A');
+  else if (e.key === 'b' || e.key === 'B') setConcept('B');
+  else if (e.key === 'c' || e.key === 'C') setConcept('C');
+  else if (e.key === 'm' || e.key === 'M') toggleNight();
+  else if (e.key === 'Escape') pressBack();
+  else if (e.key === 'Enter') pressEnter();
+});
+document.getElementById('physKnob').addEventListener('wheel', e => {
+  e.preventDefault();
+  rotateDial(e.deltaY > 0 || e.deltaX > 0 ? 1 : -1);
+}, { passive: false });
+
+const qp = new URLSearchParams(window.location.search);
+if (qp.get('concept')) state.concept = qp.get('concept').toUpperCase();
+if (qp.get('view') !== null) state.view = Number(qp.get('view'));
+if (qp.get('parallax')) setParallax(qp.get('parallax'));
+if (qp.get('modal') === 'bt') state.btModal = true;
+if (qp.get('compare') === '1') document.body.classList.add('compare-mode');
+if (qp.get('sim') === '0') toggleSim();
+
+renderAll();
+
+setInterval(() => {
+  if (!state.sim) return;
+  state.t += 0.09;
+  const s = state.t;
+  if (state.scenario === 'hot') {
+    state.rpm = 6840 + 360 * Math.sin(s * 1.5);
+    state.coolantF = 231 + 3 * Math.sin(s * 0.4);
+  } else {
+    state.rpm = 2850 + 720 * Math.sin(s * 0.55) + 170 * Math.sin(s * 1.8);
+    state.speedMph = 47 + 8 * Math.sin(s * 0.35);
+    state.loadPct = Math.max(16, 34 + 16 * Math.sin(s * 0.55));
+    state.throttlePct = Math.max(9, 22 + 14 * Math.sin(s * 0.55));
+    state.coolantF = 196 + 2 * Math.sin(s * 0.2);
+    state.stft = 1.6 + 1.8 * Math.sin(s * 1.1);
+    state.mafLbMin = 1.48 + (state.rpm / 8000) * 3.4;
+    state.mapPsi = 5.0 + (state.loadPct / 100) * 6.8;
+    state.timingDeg = 14 + (state.rpm / 8000) * 21;
+  }
+  state.o2s1 = Math.max(0.08, Math.min(0.92, 0.48 + 0.35 * Math.sin(s * 3.2)));
+  state.o2s2 = Math.max(0.55, Math.min(0.84, 0.72 + 0.07 * Math.sin(s * 2.2)));
+  state.o2Hist1.push(state.o2s1); state.o2Hist1.shift();
+  state.o2Hist2.push(state.o2s2); state.o2Hist2.shift();
+  renderAll();
+}, 95);
+</script>
+</body>
+</html>

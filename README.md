@@ -2,8 +2,6 @@
 
 OBD-II live telemetry and diagnostics interface (`obd2d` Rust daemon + 800×480 BridgeThing webapp) for the Spotify Car Thing running [BridgeThing](https://github.com/JoeyEamigh/bridgething).
 
-Version is managed in [config.json](./config.json) (currently `v1.0.0`).
-
 ---
 
 ## 1. Prerequisites & Install

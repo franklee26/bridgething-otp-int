@@ -1,0 +1,19 @@
+[Unit]
+Description=BridgeThing OBD-II Bluetooth Telemetry Daemon
+After=network.target bluetooth.service superbird-bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+Type=simple
+Environment=RUST_LOG=warn,obd2d=info
+EnvironmentFile=-/var/lib/obd2d/obd2d.env
+ExecStart=/var/lib/obd2d/obd2d serve --bind 127.0.0.1:8895 $OBD2D_EXTRA_ARGS
+Restart=always
+RestartSec=3
+MemoryMax=48M
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=200
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

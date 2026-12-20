@@ -1,0 +1,12 @@
+{
+  "id": "019b3c4d-7e80-7a2b-9c1d-4f6a8b2e1095",
+  "name": "OBD-II Telemetry",
+  "version": "0.1.0",
+  "description": "Live OBD-II engine telemetry, O2 oscilloscope, trouble codes, and freeze frames.",
+  "icon": "icon.svg",
+  "permissions": [],
+  "overlays": {
+    "connection": false,
+    "volume": false
+  }
+}

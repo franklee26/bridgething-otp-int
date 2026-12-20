@@ -1,0 +1,2270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BridgeThing OBD-II Telemetry — 800×480 Car Thing Frontend Render</title>
+<style>
+  /* ==========================================================================
+     DESIGN TOKENS — Engineered for Spotify Car Thing (800x480, Mali-G31 GPU)
+     Performance rules enforced:
+       - Zero backdrop-filter / CSS blur / animated box-shadows
+       - Solid high-contrast surfaces, 1px hairline borders
+       - tabular-nums monospace on all dynamic telemetry (zero layout reflow)
+       - GPU-only transforms/opacity + single lightweight 2D canvas for O2 wave
+     ========================================================================== */
+  :root {
+    --bg-base: #07090d;
+    --bg-card: #0e131b;
+    --bg-card-hi: #131a26;
+    --bg-track: #1a2332;
+    --border: #1e293b;
+    --border-bright: #2e3f58;
+
+    --ink-primary: #f8fafc;
+    --ink-secondary: #94a3b8;
+    --ink-muted: #64748b;
+
+    --cyan: #00d8ff;
+    --cyan-dim: rgba(0, 216, 255, 0.14);
+    --emerald: #10b981;
+    --emerald-dim: rgba(16, 185, 129, 0.15);
+    --amber: #f59e0b;
+    --amber-dim: rgba(245, 158, 11, 0.16);
+    --crimson: #ef4444;
+    --crimson-dim: rgba(239, 68, 68, 0.18);
+
+    --font-sans: "SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", "Menlo", "Consolas", ui-monospace, monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background: radial-gradient(circle at 50% 0%, #151b26 0%, #090b10 68%);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px 20px 28px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---- Host Preview Toolbar (outside the 800x480 Car Thing display) ---- */
+  .studio-bar {
+    width: 100%;
+    max-width: 1040px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    background: rgba(14, 19, 27, 0.92);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    flex-wrap: wrap;
+  }
+  .studio-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .studio-title h1 {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--ink-primary);
+  }
+  .studio-spec {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--cyan);
+    background: var(--cyan-dim);
+    padding: 2px 7px;
+    border-radius: 4px;
+  }
+  .studio-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .ctrl-btn {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-secondary);
+    background: #111824;
+    border: 1px solid var(--border);
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: border-color 120ms, color 120ms, background 120ms;
+  }
+  .ctrl-btn:hover {
+    border-color: var(--border-bright);
+    color: var(--ink-primary);
+  }
+  .ctrl-btn.active {
+    background: var(--cyan-dim);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+  .ctrl-btn.warn-active {
+    background: var(--crimson-dim);
+    border-color: var(--crimson);
+    color: #fca5a5;
+  }
+
+  /* ---- Spotify Car Thing Physical Hardware Shell ---- */
+  .hardware-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .carthing-top-buttons {
+    width: 1010px;
+    display: flex;
+    align-items: flex-end;
+    padding-left: 34px;
+    padding-right: 190px;
+    gap: 18px;
+    margin-bottom: -2px;
+    z-index: 2;
+  }
+  .hw-preset-btn {
+    height: 14px;
+    width: 118px;
+    background: linear-gradient(180deg, #2b323d 0%, #1b2028 100%);
+    border: 1px solid #394250;
+    border-bottom: none;
+    border-radius: 5px 5px 0 0;
+    color: #8b98ac;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    letter-spacing: 0.08em;
+    transition: transform 80ms, background 120ms, color 120ms;
+  }
+  .hw-preset-btn:hover {
+    background: linear-gradient(180deg, #38414f 0%, #222833 100%);
+    color: #f8fafc;
+  }
+  .hw-preset-btn:active,
+  .hw-preset-btn.pressed {
+    transform: translateY(2px);
+    background: #00d8ff;
+    color: #07090d;
+  }
+  .hw-m-btn {
+    margin-left: auto;
+    width: 54px;
+  }
+
+  .carthing-chassis {
+    position: relative;
+    width: 1010px;
+    height: 526px;
+    background: linear-gradient(145deg, #1d2128 0%, #12151a 55%, #0c0e12 100%);
+    border: 1px solid #2b323f;
+    border-radius: 26px;
+    padding: 23px 22px 23px 26px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    box-shadow: 0 28px 65px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  }
+
+  .screen-bezel {
+    width: 804px;
+    height: 484px;
+    padding: 2px;
+    background: #040507;
+    border-radius: 12px;
+    border: 1px solid #262e3c;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  /* Right-side Physical Controls (Rotary Dial + Back Button) */
+  .carthing-right-controls {
+    flex: 1;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    position: relative;
+  }
+  .hw-dial-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .hw-dial {
+    width: 118px;
+    height: 118px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #2b323e 0%, #171b22 65%, #0e1015 100%);
+    border: 3px solid #2f3847;
+    box-shadow:
+      0 10px 24px rgba(0, 0, 0, 0.65),
+      inset 0 2px 3px rgba(255, 255, 255, 0.08),
+      inset 0 -3px 8px rgba(0, 0, 0, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    transition: transform 80ms;
+    user-select: none;
+  }
+  .hw-dial:active {
+    transform: scale(0.96);
+  }
+  .hw-dial-ring {
+    width: 86px;
+    height: 86px;
+    border-radius: 50%;
+    border: 1px solid #303a4b;
+    background: linear-gradient(145deg, #1b2028, #12151b);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+  .hw-dial-dot {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--cyan);
+  }
+  .hw-dial-label {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+  }
+  .hw-dial-sub {
+    font-family: var(--font-mono);
+    font-size: 8px;
+    color: #4b586e;
+  }
+  .hw-back-btn {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #212630, #13161c);
+    border: 2px solid #2d3544;
+    color: #8b98ac;
+    font-family: var(--font-mono);
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 80ms, color 120ms, border-color 120ms;
+  }
+  .hw-back-btn:hover {
+    color: var(--ink-primary);
+    border-color: #475569;
+  }
+  .hw-back-btn:active {
+    transform: scale(0.94);
+  }
+  .hw-caption {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: #556277;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-top: -18px;
+  }
+
+  /* ==========================================================================
+     EXACT 800×480 CAR THING WEBAPP VIEWPORT
+     Everything inside .ct-screen is 1:1 production layout for BridgeThing
+     ========================================================================== */
+  .ct-screen {
+    width: 800px;
+    height: 480px;
+    background: var(--bg-base);
+    color: var(--ink-primary);
+    border-radius: 9px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    user-select: none;
+    font-family: var(--font-sans);
+  }
+
+  /* Night Dim Theme (Toggled by M button) */
+  .ct-screen.night-mode {
+    --bg-base: #040507;
+    --bg-card: #090b0f;
+    --bg-card-hi: #0d1118;
+    --border: #171d27;
+    --ink-primary: #d8dee9;
+    --cyan: #e06c3a;
+    --cyan-dim: rgba(224, 108, 58, 0.16);
+  }
+
+  /* ---- Top Nav Bar (44px) — Spatially aligned with physical keys 1-4 ---- */
+  .ct-topbar {
+    height: 44px;
+    padding: 0 12px;
+    background: #0a0d13;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .ct-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 13px;
+    background: transparent;
+    border: none;
+    color: var(--ink-muted);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .ct-tab-key {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    width: 17px;
+    height: 17px;
+    border-radius: 4px;
+    border: 1px solid #2b3648;
+    color: var(--ink-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ct-tab.active {
+    color: var(--ink-primary);
+    background: #111824;
+  }
+  .ct-tab.active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--cyan);
+  }
+  .ct-tab.active .ct-tab-key {
+    background: var(--cyan);
+    border-color: var(--cyan);
+    color: #05070a;
+  }
+  .dtc-pill {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--crimson);
+    color: #fff;
+    min-width: 18px;
+    text-align: center;
+  }
+  .dtc-pill.ok {
+    background: var(--emerald-dim);
+    color: var(--emerald);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+  }
+  @keyframes pulseOpacity {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+  .dtc-pill.alert-pulse {
+    animation: pulseOpacity 1.8s ease-in-out infinite;
+  }
+
+  .ct-topbar-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-right: 2px;
+  }
+  .bt-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-secondary);
+    background: #101621;
+    border: 1px solid var(--border);
+    padding: 4px 9px;
+    border-radius: 6px;
+  }
+  .bt-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--emerald);
+  }
+  .clock-readout {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---- Main Content Viewport (406px) ---- */
+  .ct-body {
+    height: 406px;
+    padding: 12px 12px 10px;
+    display: none;
+    flex-shrink: 0;
+  }
+  .ct-body.active {
+    display: flex;
+  }
+
+  /* Reusable Card */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    position: relative;
+    overflow: hidden;
+  }
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-secondary);
+  }
+  .status-tag {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 2px 7px;
+    border-radius: 4px;
+    text-transform: uppercase;
+  }
+  .tag-ok {
+    background: var(--emerald-dim);
+    color: var(--emerald);
+  }
+  .tag-cyan {
+    background: var(--cyan-dim);
+    color: var(--cyan);
+  }
+  .tag-warn {
+    background: var(--amber-dim);
+    color: var(--amber);
+  }
+  .tag-crit {
+    background: var(--crimson-dim);
+    color: #f87171;
+  }
+
+  .mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  /* ==========================================================================
+     VIEW 1: COCKPIT (Hero Tachometer + Coolant / Voltage / O2 Right Rail)
+     ========================================================================== */
+  .view-cockpit {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-columns: 468px 1fr;
+    gap: 12px;
+  }
+
+  .tach-card {
+    padding: 12px 16px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .tach-stage {
+    position: relative;
+    width: 100%;
+    height: 298px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .tach-svg {
+    width: 420px;
+    height: 296px;
+    overflow: visible;
+  }
+  .tach-center {
+    position: absolute;
+    top: 112px;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    pointer-events: none;
+  }
+  .rpm-value {
+    font-family: var(--font-mono);
+    font-size: 54px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.04em;
+    color: var(--ink-primary);
+  }
+  .rpm-value.shift { color: var(--amber); }
+  .rpm-value.redline { color: var(--crimson); }
+  .rpm-unit {
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+  }
+
+  .tach-substats {
+    position: absolute;
+    bottom: 10px;
+    left: 22px;
+    right: 22px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .substat {
+    background: #090d14;
+    border: 1px solid #192231;
+    border-radius: 7px;
+    padding: 6px 8px;
+    text-align: center;
+  }
+  .substat-val {
+    font-family: var(--font-mono);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+  .substat-unit {
+    font-size: 10px;
+    color: var(--ink-muted);
+    margin-left: 2px;
+    font-weight: 500;
+  }
+  .substat-lbl {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .throttle-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-top: 6px;
+    border-top: 1px solid #161f2d;
+  }
+  .throttle-meta {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-secondary);
+  }
+  .bar-track {
+    width: 100%;
+    height: 7px;
+    background: var(--bg-track);
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    background: var(--cyan);
+    transform-origin: left center;
+  }
+
+  /* Right Telemetry Stack */
+  .cockpit-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+  }
+  .metric-card {
+    flex: 1;
+    padding: 11px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .metric-card.o2-card {
+    flex: 1.18;
+  }
+  .metric-main {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 2px 0;
+  }
+  .metric-big {
+    font-family: var(--font-mono);
+    font-size: 42px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+  }
+  .metric-unit {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    margin-left: 3px;
+  }
+  .metric-aux {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Range Scale Bar with Safe Zone + Indicator Pip */
+  .range-bar {
+    position: relative;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--bg-track);
+  }
+  .range-zone-temp {
+    position: absolute;
+    inset: 0;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #0ea5e9 0%, #10b981 48%, #10b981 74%, #f59e0b 86%, #ef4444 100%);
+    opacity: 0.72;
+  }
+  .range-zone-volt {
+    position: absolute;
+    inset: 0;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #ef4444 0%, #f59e0b 24%, #10b981 55%, #10b981 82%, #ef4444 100%);
+    opacity: 0.72;
+  }
+  .range-pip {
+    position: absolute;
+    top: -3px;
+    width: 4px;
+    height: 14px;
+    border-radius: 2px;
+    background: #ffffff;
+    transform: translateX(-50%);
+  }
+  .range-ticks {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--ink-muted);
+    margin-top: 4px;
+  }
+
+  .o2-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .o2-val-sm {
+    font-family: var(--font-mono);
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .o2-spark {
+    width: 142px;
+    height: 44px;
+    background: #090d14;
+    border: 1px solid #182130;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .o2-foot {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-secondary);
+  }
+
+  /* ==========================================================================
+     VIEW 2: SENSORS (Dual-Bank O2 Oscilloscope + Trim Bars + 8-PID Matrix)
+     ========================================================================== */
+  .view-sensors {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sensors-top {
+    height: 174px;
+    display: grid;
+    grid-template-columns: 492px 1fr;
+    gap: 10px;
+  }
+  .scope-card {
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .scope-legend {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+  }
+  .leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--ink-secondary);
+  }
+  .leg-swatch {
+    width: 10px;
+    height: 3px;
+    border-radius: 2px;
+  }
+  .scope-canvas-wrap {
+    flex: 1;
+    background: #080b11;
+    border: 1px solid #182130;
+    border-radius: 7px;
+    position: relative;
+    overflow: hidden;
+  }
+  .scope-canvas-wrap canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .trims-card {
+    padding: 10px 13px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .trim-block {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .trim-head {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+  .trim-track {
+    height: 10px;
+    background: var(--bg-track);
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+  }
+  .trim-center-line {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: #475569;
+  }
+  .trim-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--cyan);
+  }
+  .trim-scale {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--ink-muted);
+  }
+
+  .pid-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    gap: 9px;
+  }
+  .pid-tile {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+  .pid-tile.focused {
+    border-color: var(--cyan);
+    background: #101b29;
+  }
+  .pid-tile-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .pid-name {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--ink-secondary);
+    text-transform: uppercase;
+  }
+  .pid-hex {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: #4b5a72;
+  }
+  .pid-val {
+    font-family: var(--font-mono);
+    font-size: 27px;
+    font-weight: 700;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-primary);
+  }
+  .pid-unit {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    margin-left: 3px;
+  }
+
+  /* ==========================================================================
+     VIEW 3: TROUBLE CODES (DTC List + Mechanic Inspector + Safe Clear)
+     ========================================================================== */
+  .view-codes {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-columns: 288px 1fr;
+    gap: 12px;
+  }
+  .dtc-list-card {
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .dtc-items {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    overflow: hidden;
+  }
+  .dtc-item {
+    background: #0a0e15;
+    border: 1px solid #1b2434;
+    border-left: 3px solid var(--crimson);
+    border-radius: 7px;
+    padding: 9px 10px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .dtc-item.pending { border-left-color: var(--amber); }
+  .dtc-item.permanent { border-left-color: #a855f7; }
+  .dtc-item.selected {
+    background: #131c2b;
+    border-color: var(--cyan);
+    border-left-color: var(--crimson);
+    border-left-width: 4px;
+  }
+  .dtc-item.pending.selected {
+    border-left-color: var(--amber);
+  }
+  .dtc-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .dtc-code {
+    font-family: var(--font-mono);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--ink-primary);
+  }
+  .dtc-short {
+    font-size: 11px;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dtc-list-foot {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-muted);
+    display: flex;
+    justify-content: space-between;
+    padding-top: 6px;
+    border-top: 1px solid #17202e;
+  }
+
+  .dtc-detail-card {
+    padding: 15px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .dtc-hero-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #1a2434;
+  }
+  .dtc-hero-code {
+    font-family: var(--font-mono);
+    font-size: 38px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--ink-primary);
+  }
+  .dtc-badges {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .dtc-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    margin-top: 12px;
+  }
+  .dtc-desc {
+    font-size: 13px;
+    line-height: 1.48;
+    color: var(--ink-secondary);
+    margin-top: 6px;
+  }
+  .dtc-causes-lbl {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    margin-top: 14px;
+    margin-bottom: 7px;
+  }
+  .cause-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .cause-chip {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #cbd5e1;
+    background: #131c29;
+    border: 1px solid #243247;
+    padding: 4px 9px;
+    border-radius: 5px;
+  }
+  .dtc-actions {
+    display: flex;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid #1a2434;
+  }
+  .action-btn {
+    flex: 1;
+    height: 38px;
+    border-radius: 7px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border: 1px solid transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+  .btn-primary {
+    background: var(--cyan-dim);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+  .btn-danger {
+    background: var(--crimson-dim);
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #fca5a5;
+  }
+  .healthy-empty {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+    padding: 24px;
+  }
+  .healthy-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: var(--emerald-dim);
+    border: 2px solid var(--emerald);
+    color: var(--emerald);
+    font-size: 28px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ==========================================================================
+     VIEW 4: FREEZE FRAME (Mode 02 Fault Snapshot + OBD-II Link Diagnostics)
+     ========================================================================== */
+  .view-freeze {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .freeze-banner {
+    height: 46px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .freeze-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .freeze-trigger {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 700;
+    background: var(--crimson-dim);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    padding: 3px 9px;
+    border-radius: 5px;
+  }
+  .freeze-meta {
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+  .freeze-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    gap: 9px;
+  }
+  .ff-cell {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .ff-cell.anomaly {
+    border-color: rgba(245, 158, 11, 0.6);
+    background: #17130d;
+  }
+  .ff-val {
+    font-family: var(--font-mono);
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
+  .ff-cell.anomaly .ff-val {
+    color: var(--amber);
+  }
+  .ff-note {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-muted);
+  }
+  .ff-cell.anomaly .ff-note {
+    color: #fcd34d;
+  }
+
+  .obd-link-bar {
+    height: 74px;
+    padding: 10px 14px;
+    display: grid;
+    grid-template-columns: 1.3fr 1.2fr 0.9fr 0.9fr;
+    gap: 12px;
+    align-items: center;
+  }
+  .link-col-lbl {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    margin-bottom: 3px;
+  }
+  .link-col-val {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+  .link-col-sub {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-secondary);
+    margin-top: 2px;
+  }
+
+  /* ---- Bottom Persistent Status Bar (30px) ---- */
+  .ct-footer {
+    height: 30px;
+    padding: 0 12px;
+    background: #0a0d13;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+  .footer-alert {
+    color: #f87171;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .footer-alert.ok {
+    color: var(--emerald);
+  }
+  .footer-hints {
+    display: flex;
+    gap: 10px;
+  }
+
+  /* ---- Clear DTC Confirm Modal (in-viewport, zero blur) ---- */
+  .ct-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 7, 11, 0.88);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+  }
+  .ct-modal-backdrop.open {
+    display: flex;
+  }
+  .ct-modal {
+    width: 440px;
+    background: #101621;
+    border: 1px solid var(--crimson);
+    border-radius: 12px;
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .ct-modal h3 {
+    font-size: 16px;
+    color: #fca5a5;
+  }
+  .ct-modal p {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ink-secondary);
+  }
+
+  /* ---- 4-Screen Overview Showcase Mode ---- */
+  .sheet-stage {
+    display: none;
+    width: 100%;
+    max-width: 1640px;
+    grid-template-columns: repeat(2, 800px);
+    gap: 20px;
+    justify-content: center;
+  }
+  body.sheet-mode .hardware-stage {
+    display: none;
+  }
+  body.sheet-mode .sheet-stage {
+    display: grid;
+  }
+  .sheet-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sheet-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-secondary);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .sheet-frame {
+    border: 1px solid #263142;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  }
+  .kb-hint {
+    margin-top: 12px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+  <!-- Host Preview Toolbar -->
+  <div class="studio-bar">
+    <div class="studio-title">
+      <h1>BRIDGETHING OBD-II INTERFACE RENDER</h1>
+      <span class="studio-spec">800×480 · MALI-G31 BUDGET</span>
+    </div>
+    <div class="studio-controls">
+      <button class="ctrl-btn active" id="btnModeSingle" onclick="setLayoutMode('single')">Hardware Bezel (1:1)</button>
+      <button class="ctrl-btn" id="btnModeSheet" onclick="setLayoutMode('sheet')">4-Screen Sheet</button>
+      <button class="ctrl-btn warn-active" id="btnScenarioFault" onclick="setScenario('fault')">2 DTCs Active</button>
+      <button class="ctrl-btn" id="btnScenarioHealthy" onclick="setScenario('healthy')">Healthy (0 DTCs)</button>
+      <button class="ctrl-btn" id="btnScenarioHot" onclick="setScenario('hot')">Redline / Overheat</button>
+      <button class="ctrl-btn" id="btnNight" onclick="toggleNight()">Night Amber [M]</button>
+      <button class="ctrl-btn active" id="btnSim" onclick="toggleSim()">Live Sim: ON</button>
+    </div>
+  </div>
+
+  <!-- Interactive Spotify Car Thing Hardware Stage -->
+  <div class="hardware-stage">
+    <!-- Top 4 Preset Buttons + M Button -->
+    <div class="carthing-top-buttons">
+      <button class="hw-preset-btn" data-key="1" onclick="switchView(0)">1 · COCKPIT</button>
+      <button class="hw-preset-btn" data-key="2" onclick="switchView(1)">2 · SENSORS</button>
+      <button class="hw-preset-btn" data-key="3" onclick="switchView(2)">3 · CODES</button>
+      <button class="hw-preset-btn" data-key="4" onclick="switchView(3)">4 · FREEZE</button>
+      <button class="hw-preset-btn hw-m-btn" data-key="m" onclick="toggleNight()">M</button>
+    </div>
+
+    <div class="carthing-chassis">
+      <div class="screen-bezel">
+        <!-- EXACT 800x480 SCREEN -->
+        <div class="ct-screen" id="mainScreen">
+          <!-- TOP NAV BAR (44px) -->
+          <div class="ct-topbar">
+            <button class="ct-tab active" data-tab="0" onclick="switchView(0)">
+              <span class="ct-tab-key">1</span><span>Cockpit</span>
+            </button>
+            <button class="ct-tab" data-tab="1" onclick="switchView(1)">
+              <span class="ct-tab-key">2</span><span>Sensors</span>
+            </button>
+            <button class="ct-tab" data-tab="2" onclick="switchView(2)">
+              <span class="ct-tab-key">3</span><span>Codes</span>
+              <span class="dtc-pill alert-pulse" id="navDtcPill">2</span>
+            </button>
+            <button class="ct-tab" data-tab="3" onclick="switchView(3)">
+              <span class="ct-tab-key">4</span><span>Freeze</span>
+            </button>
+
+            <div class="ct-topbar-right">
+              <div class="bt-chip">
+                <span class="bt-dot"></span>
+                <span id="topProto">CAN 500k · 14 Hz</span>
+              </div>
+              <span class="clock-readout" id="topClock">09:42</span>
+            </div>
+          </div>
+
+          <!-- VIEW 1: COCKPIT -->
+          <div class="ct-body active" data-view="0">
+            <div class="view-cockpit">
+              <!-- Left Hero: Tachometer Arc -->
+              <div class="card tach-card">
+                <div class="card-header">
+                  <span class="card-label">Engine Speed · Mode 01</span>
+                  <span class="status-tag tag-cyan" id="rpmStateTag">CLOSED LOOP</span>
+                </div>
+
+                <div class="tach-stage">
+                  <svg class="tach-svg" viewBox="0 0 420 296" aria-label="RPM Tachometer">
+                    <!-- Geometry: center (210, 174), r=144, sweep 230 deg (-205° to +25°) -->
+                    <defs>
+                      <linearGradient id="rpmCyanGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#0284c7" />
+                        <stop offset="65%" stop-color="#00d8ff" />
+                        <stop offset="100%" stop-color="#67e8f9" />
+                      </linearGradient>
+                    </defs>
+                    <!-- Base dark track -->
+                    <path id="tachTrack" fill="none" stroke="#182231" stroke-width="20" stroke-linecap="butt" />
+                    <!-- Static outer warning bands (6k-6.8k amber, 6.8k-8k crimson) -->
+                    <path id="tachAmberBand" fill="none" stroke="#f59e0b" stroke-width="5" opacity="0.85" />
+                    <path id="tachRedBand" fill="none" stroke="#ef4444" stroke-width="5" opacity="0.95" />
+                    <!-- Active live RPM arc -->
+                    <path id="tachActive" fill="none" stroke="url(#rpmCyanGrad)" stroke-width="20" stroke-linecap="butt" />
+                    <!-- Tick marks + numeric scale 0..8 generated via JS -->
+                    <g id="tachTicks"></g>
+                    <!-- Leading cap dot -->
+                    <circle id="tachCap" r="5" fill="#ffffff" />
+                  </svg>
+
+                  <div class="tach-center">
+                    <div class="rpm-value" id="rpmReadout">2,840</div>
+                    <div class="rpm-unit">RPM × 1</div>
+                  </div>
+
+                  <div class="tach-substats">
+                    <div class="substat">
+                      <div class="substat-val"><span id="speedReadout">48</span><span class="substat-unit">MPH</span></div>
+                      <div class="substat-lbl">Vehicle Speed</div>
+                    </div>
+                    <div class="substat">
+                      <div class="substat-val"><span id="loadReadout">34</span><span class="substat-unit">%</span></div>
+                      <div class="substat-lbl">Calc Load</div>
+                    </div>
+                    <div class="substat">
+                      <div class="substat-val"><span id="iatReadout">28</span><span class="substat-unit">°C</span></div>
+                      <div class="substat-lbl">Intake Air</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="throttle-strip">
+                  <div class="throttle-meta">
+                    <span>THROTTLE POS (0x11)</span>
+                    <span id="throttlePctText">22.4% · λ 0.99</span>
+                  </div>
+                  <div class="bar-track">
+                    <div class="bar-fill" id="throttleBar" style="width: 22.4%"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right Stack: Coolant, Voltage, O2 -->
+              <div class="cockpit-rail">
+                <!-- Coolant Temp -->
+                <div class="card metric-card">
+                  <div class="card-header">
+                    <span class="card-label">Coolant Temp</span>
+                    <span class="status-tag tag-ok" id="coolantTag">OPERATING</span>
+                  </div>
+                  <div class="metric-main">
+                    <div>
+                      <span class="metric-big" id="coolantVal">91</span><span class="metric-unit">°C</span>
+                    </div>
+                    <span class="metric-aux" id="coolantF">196 °F</span>
+                  </div>
+                  <div>
+                    <div class="range-bar">
+                      <div class="range-zone-temp"></div>
+                      <div class="range-pip" id="coolantPip" style="left: 63.7%"></div>
+                    </div>
+                    <div class="range-ticks"><span>40°C</span><span>90°C NOM</span><span>120°C</span></div>
+                  </div>
+                </div>
+
+                <!-- Battery / ECU Voltage -->
+                <div class="card metric-card">
+                  <div class="card-header">
+                    <span class="card-label">Battery / ECU</span>
+                    <span class="status-tag tag-ok" id="voltTag">ALT OK</span>
+                  </div>
+                  <div class="metric-main">
+                    <div>
+                      <span class="metric-big" id="voltVal">14.2</span><span class="metric-unit">V</span>
+                    </div>
+                    <span class="metric-aux">PID 0x42 / ATRV</span>
+                  </div>
+                  <div>
+                    <div class="range-bar">
+                      <div class="range-zone-volt"></div>
+                      <div class="range-pip" id="voltPip" style="left: 71%"></div>
+                    </div>
+                    <div class="range-ticks"><span>11.0V</span><span>14.2V CHG</span><span>15.5V</span></div>
+                  </div>
+                </div>
+
+                <!-- O2 Bank 1 Sensor 1 -->
+                <div class="card metric-card o2-card">
+                  <div class="card-header">
+                    <span class="card-label">O2 Bank 1 · S1</span>
+                    <span class="status-tag tag-cyan" id="o2TrimTag">STFT +1.6%</span>
+                  </div>
+                  <div class="o2-row">
+                    <div>
+                      <span class="o2-val-sm" id="o2Val">0.78</span><span class="metric-unit">V</span>
+                    </div>
+                    <div class="o2-spark">
+                      <svg width="142" height="44" viewBox="0 0 142 44">
+                        <line x1="0" y1="22" x2="142" y2="22" stroke="#253247" stroke-dasharray="3 3" stroke-width="1" />
+                        <polyline id="miniO2Line" fill="none" stroke="#00d8ff" stroke-width="2" stroke-linejoin="round" points="" />
+                      </svg>
+                    </div>
+                  </div>
+                  <div class="o2-foot">
+                    <span>LTFT <strong id="ltftMini" style="color:var(--ink-primary)">+2.3%</strong></span>
+                    <span>B1S2 <strong id="b1s2Mini" style="color:var(--emerald)">0.72V</strong></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- VIEW 2: SENSORS & O2 OSCILLOSCOPE -->
+          <div class="ct-body" data-view="1">
+            <div class="view-sensors">
+              <div class="sensors-top">
+                <!-- Live Dual-Bank O2 Oscilloscope -->
+                <div class="card scope-card">
+                  <div class="card-header">
+                    <span class="card-label">O2 Sensor Live Waveform (0.0 – 1.0V)</span>
+                    <div class="scope-legend">
+                      <span class="leg-item"><span class="leg-swatch" style="background:var(--cyan)"></span>B1S1 <strong id="scopeS1">0.78V</strong></span>
+                      <span class="leg-item"><span class="leg-swatch" style="background:var(--emerald)"></span>B1S2 <strong id="scopeS2">0.72V</strong></span>
+                    </div>
+                  </div>
+                  <div class="scope-canvas-wrap">
+                    <canvas id="o2ScopeCanvas" width="932" height="252"></canvas>
+                  </div>
+                </div>
+
+                <!-- Fuel Trim Panel -->
+                <div class="card trims-card">
+                  <div class="card-header">
+                    <span class="card-label">Fuel Trims · B1</span>
+                    <span class="status-tag tag-ok" id="trimStatusTag">IN SPEC</span>
+                  </div>
+                  <div class="trim-block">
+                    <div class="trim-head">
+                      <span style="color:var(--ink-secondary)">STFT (0x06)</span>
+                      <strong class="mono-num" id="stftVal">+1.6%</strong>
+                    </div>
+                    <div class="trim-track">
+                      <div class="trim-center-line"></div>
+                      <div class="trim-fill" id="stftBar" style="left:50%; width:4%;"></div>
+                    </div>
+                  </div>
+                  <div class="trim-block">
+                    <div class="trim-head">
+                      <span style="color:var(--ink-secondary)">LTFT (0x07)</span>
+                      <strong class="mono-num" id="ltftVal">+2.3%</strong>
+                    </div>
+                    <div class="trim-track">
+                      <div class="trim-center-line"></div>
+                      <div class="trim-fill" id="ltftBar" style="left:50%; width:6%;"></div>
+                    </div>
+                    <div class="trim-scale"><span>-25% RICH</span><span>0%</span><span>+25% LEAN</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 8-Cell Rotary-Selectable Live PID Grid -->
+              <div class="pid-grid" id="pidGrid"></div>
+            </div>
+          </div>
+
+          <!-- VIEW 3: TROUBLE CODES (DTCs) -->
+          <div class="ct-body" data-view="2">
+            <div class="view-codes" id="codesContainer"></div>
+          </div>
+
+          <!-- VIEW 4: FREEZE FRAME & ADAPTER LINK -->
+          <div class="ct-body" data-view="3">
+            <div class="view-freeze">
+              <div class="card freeze-banner">
+                <div class="freeze-banner-left">
+                  <span class="card-label">Mode 02 Freeze Frame #01</span>
+                  <span class="freeze-trigger" id="ffTriggerBadge">TRIGGER: P0171</span>
+                  <span class="freeze-meta" id="ffSubText">ECU snapshot latched at MIL onset</span>
+                </div>
+                <span class="status-tag tag-warn" id="ffStatusTag">LEAN EVENT</span>
+              </div>
+
+              <div class="freeze-grid" id="freezeGrid"></div>
+
+              <div class="card obd-link-bar">
+                <div>
+                  <div class="link-col-lbl">OBD-II Bluetooth Adapter</div>
+                  <div class="link-col-val">ELM327 v1.5 · SPP</div>
+                  <div class="link-col-sub">MAC 00:1D:A5:68:98:8B</div>
+                </div>
+                <div>
+                  <div class="link-col-lbl">Vehicle Bus Protocol</div>
+                  <div class="link-col-val">ISO 15765-4 CAN</div>
+                  <div class="link-col-sub">11-bit ID · 500 kbaud</div>
+                </div>
+                <div>
+                  <div class="link-col-lbl">Supported PIDs</div>
+                  <div class="link-col-val">42 Active</div>
+                  <div class="link-col-sub">Poll Rate: 14.2 Hz</div>
+                </div>
+                <div>
+                  <div class="link-col-lbl">On-Device Daemon</div>
+                  <div class="link-col-val" style="color:var(--emerald)">ws://127.0.0.1:8895</div>
+                  <div class="link-col-sub">BlueZ RFCOMM ch 1</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- BOTTOM PERSISTENT STATUS BAR (30px) -->
+          <div class="ct-footer">
+            <span id="footerLink"><span style="color:var(--emerald)">●</span> BT RFCOMM · ELM327 v1.5 · ISO 15765-4</span>
+            <span class="footer-alert" id="footerAlert">▲ 2 TROUBLE CODES: P0171, P0420 — PRESS [3]</span>
+            <div class="footer-hints">
+              <span>↻ DIAL</span>
+              <span>⏎ SELECT</span>
+              <span>⎋ BACK</span>
+            </div>
+          </div>
+
+          <!-- SAFE CLEAR DTC MODAL -->
+          <div class="ct-modal-backdrop" id="clearModal">
+            <div class="ct-modal">
+              <h3>Clear Diagnostic Trouble Codes (Mode 04)?</h3>
+              <p>This sends OBD-II Service 04 to erase stored/pending DTCs, reset the MIL (Check Engine Light), and clear Freeze Frame #01 & readiness monitors.</p>
+              <div class="dtc-actions" style="border:none; padding-top:4px;">
+                <button class="action-btn btn-primary" onclick="closeClearModal()">Cancel [⎋]</button>
+                <button class="action-btn btn-danger" onclick="confirmClearDtcs()">Confirm Clear [⏎]</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right-hand Physical Rotary Dial + Back Button -->
+      <div class="carthing-right-controls">
+        <div class="hw-dial-wrap">
+          <div class="hw-dial" id="hwDial" title="Scroll mouse wheel to rotate dial, click to press Enter" onclick="dialClick()">
+            <div class="hw-dial-dot" id="hwDialDot"></div>
+            <div class="hw-dial-ring">
+              <span class="hw-dial-label">DIAL</span>
+              <span class="hw-dial-sub">↻ / ⏎</span>
+            </div>
+          </div>
+        </div>
+        <button class="hw-back-btn" onclick="pressBack()" title="Back [Esc]">↩</button>
+        <div class="hw-caption">BACK [ESC]</div>
+      </div>
+    </div>
+
+    <div class="kb-hint">
+      Physical Hardware Controls Mapped: Keys <strong>[1]–[4]</strong> switch views · <strong>Scroll Wheel</strong> rotates dial · <strong>[Enter]</strong> clicks dial · <strong>[Esc]</strong> back · <strong>[M]</strong> night mode
+    </div>
+  </div>
+
+  <!-- 4-Screen Full Showcase Sheet (renders all 4 views simultaneously at exact 800x480) -->
+  <div class="sheet-stage" id="sheetStage"></div>
+
+<script>
+/* ============================================================================
+   SVG TACHOMETER ARC MATH & LIVE TELEMETRY SIMULATION
+   Strictly avoids layout thrash; updates stroke-dashoffset + textContent only.
+   ============================================================================ */
+const CX = 210, CY = 174, R = 144;
+const START_DEG = -205;
+const SWEEP_DEG = 230;
+const MAX_RPM = 8000;
+
+function polar(cx, cy, r, deg) {
+  const rad = (deg * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function arcPath(cx, cy, r, a0, a1) {
+  const p0 = polar(cx, cy, r, a0);
+  const p1 = polar(cx, cy, r, a1);
+  const large = Math.abs(a1 - a0) > 180 ? 1 : 0;
+  return `M ${p0.x.toFixed(2)} ${p0.y.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`;
+}
+
+let activeArcLength = 0;
+
+function initTachometer(root = document) {
+  const track = root.querySelector('#tachTrack');
+  const amber = root.querySelector('#tachAmberBand');
+  const red = root.querySelector('#tachRedBand');
+  const active = root.querySelector('#tachActive');
+  const ticksG = root.querySelector('#tachTicks');
+  if (!track) return;
+
+  track.setAttribute('d', arcPath(CX, CY, R, START_DEG, START_DEG + SWEEP_DEG));
+  active.setAttribute('d', arcPath(CX, CY, R, START_DEG, START_DEG + SWEEP_DEG));
+  const a6 = START_DEG + (6000 / MAX_RPM) * SWEEP_DEG;
+  const a68 = START_DEG + (6800 / MAX_RPM) * SWEEP_DEG;
+  const a8 = START_DEG + SWEEP_DEG;
+  amber.setAttribute('d', arcPath(CX, CY, R + 16, a6, a68));
+  red.setAttribute('d', arcPath(CX, CY, R + 16, a68, a8));
+
+  activeArcLength = active.getTotalLength();
+  active.style.strokeDasharray = `${activeArcLength}`;
+
+  ticksG.innerHTML = '';
+  for (let i = 0; i <= 16; i++) {
+    const frac = i / 16;
+    const deg = START_DEG + frac * SWEEP_DEG;
+    const major = i % 2 === 0;
+    const inner = polar(CX, CY, major ? R - 16 : R - 11, deg);
+    const outer = polar(CX, CY, R + 10, deg);
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', inner.x.toFixed(1));
+    line.setAttribute('y1', inner.y.toFixed(1));
+    line.setAttribute('x2', outer.x.toFixed(1));
+    line.setAttribute('y2', outer.y.toFixed(1));
+    const rpmVal = (i / 2) * 1000;
+    line.setAttribute('stroke', rpmVal >= 6800 ? '#ef4444' : rpmVal >= 6000 ? '#f59e0b' : major ? '#4b5b73' : '#263244');
+    line.setAttribute('stroke-width', major ? '2' : '1.2');
+    ticksG.appendChild(line);
+
+    if (major) {
+      const lp = polar(CX, CY, R - 25, deg);
+      const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      txt.setAttribute('x', lp.x.toFixed(1));
+      txt.setAttribute('y', (lp.y + 4).toFixed(1));
+      txt.setAttribute('text-anchor', 'middle');
+      txt.setAttribute('fill', rpmVal >= 6800 ? '#f87171' : rpmVal >= 6000 ? '#fbbf24' : '#7c8ca3');
+      txt.setAttribute('font-family', 'SF Mono, Menlo, monospace');
+      txt.setAttribute('font-size', '12');
+      txt.setAttribute('font-weight', '700');
+      txt.textContent = String(i / 2);
+      ticksG.appendChild(txt);
+    }
+  }
+}
+
+/* ---- Realistic OBD-II Datasets ---- */
+const DTC_DB = [
+  {
+    code: 'P0171',
+    status: 'STORED · MIL',
+    cls: 'stored',
+    system: 'POWERTRAIN · FUEL & AIR',
+    title: 'System Too Lean (Bank 1)',
+    desc: 'ECU detected excess oxygen in Bank 1 exhaust stream. Combined short-term and long-term fuel trim exceeded +25% lean correction limit under closed-loop cruise.',
+    causes: ['Intake vacuum leak', 'Dirty / failing MAF', 'Weak fuel pump', 'Upstream O2 B1S1'],
+    hasFreeze: true,
+  },
+  {
+    code: 'P0420',
+    status: 'PENDING',
+    cls: 'pending',
+    system: 'EMISSIONS · CATALYST',
+    title: 'Catalyst System Efficiency Below Threshold (B1)',
+    desc: 'Downstream O2 Sensor (B1S2) oscillation began mirroring upstream B1S1 waveform, indicating reduced oxygen storage capacity in Bank 1 catalytic converter.',
+    causes: ['Aged catalytic converter', 'Exhaust manifold leak', 'Rich/lean misfire damage', 'Lazy B1S2 O2 sensor'],
+    hasFreeze: false,
+  },
+];
+
+const FREEZE_DATA = [
+  { label: 'Engine RPM', pid: '0x0C', val: '2,150', unit: 'RPM', note: 'Steady cruise', anomaly: false },
+  { label: 'Vehicle Speed', pid: '0x0D', val: '38', unit: 'MPH', note: '61 km/h', anomaly: false },
+  { label: 'Coolant Temp', pid: '0x05', val: '89', unit: '°C', note: '192°F · Warm', anomaly: false },
+  { label: 'Calc Load', pid: '0x04', val: '42.0', unit: '%', note: 'Moderate load', anomaly: false },
+  { label: 'STFT Bank 1', pid: '0x06', val: '+18.8', unit: '%', note: '▲ LEAN SPIKE', anomaly: true },
+  { label: 'LTFT Bank 1', pid: '0x07', val: '+14.1', unit: '%', note: '▲ HIGH OFFSET', anomaly: true },
+  { label: 'MAF Airflow', pid: '0x10', val: '14.6', unit: 'g/s', note: 'Below expected', anomaly: false },
+  { label: 'Fuel System', pid: '0x03', val: 'CL', unit: '', note: 'Closed Loop O2', anomaly: false },
+];
+
+const state = {
+  view: 0,
+  scenario: 'fault',
+  simRunning: true,
+  night: false,
+  selectedDtc: 0,
+  focusedPid: 0,
+  dialAngle: 0,
+  t: 0,
+  dtcs: [...DTC_DB],
+  rpm: 2840,
+  speed: 48,
+  load: 34,
+  throttle: 22.4,
+  coolant: 91,
+  voltage: 14.2,
+  o2s1: 0.78,
+  o2s2: 0.72,
+  stft: 1.6,
+  ltft: 2.3,
+  maf: 14.8,
+  iat: 28,
+  timing: 18.5,
+  map: 46,
+  baro: 101,
+  o2Hist1: [],
+  o2Hist2: [],
+};
+
+for (let i = 0; i < 64; i++) {
+  const phase = i * 0.34;
+  state.o2Hist1.push(0.46 + 0.36 * Math.sin(phase) + 0.04 * Math.sin(phase * 2.7));
+  state.o2Hist2.push(0.71 + 0.025 * Math.sin(phase * 0.4));
+}
+
+function renderPidGrid(root = document) {
+  const grid = root.querySelector('#pidGrid');
+  if (!grid) return;
+  const pids = [
+    { name: 'MAF Airflow', hex: '0x10', val: state.maf.toFixed(1), unit: 'g/s' },
+    { name: 'Intake Temp', hex: '0x0F', val: String(Math.round(state.iat)), unit: '°C' },
+    { name: 'Timing Adv', hex: '0x0E', val: '+' + state.timing.toFixed(1), unit: '°' },
+    { name: 'Manifold MAP', hex: '0x0B', val: String(Math.round(state.map)), unit: 'kPa' },
+    { name: 'Throttle Pos', hex: '0x11', val: state.throttle.toFixed(1), unit: '%' },
+    { name: 'Engine Load', hex: '0x04', val: state.load.toFixed(1), unit: '%' },
+    { name: 'Vehicle Speed', hex: '0x0D', val: String(Math.round(state.speed)), unit: 'MPH' },
+    { name: 'Baro Press', hex: '0x33', val: String(state.baro), unit: 'kPa' },
+  ];
+  grid.innerHTML = pids.map((p, idx) => `
+    <div class="pid-tile ${idx === state.focusedPid ? 'focused' : ''}" onclick="focusPid(${idx})">
+      <div class="pid-tile-top">
+        <span class="pid-name">${p.name}</span>
+        <span class="pid-hex">${p.hex}</span>
+      </div>
+      <div class="pid-val">${p.val}<span class="pid-unit">${p.unit}</span></div>
+    </div>
+  `).join('');
+}
+
+function renderCodes(root = document) {
+  const wrap = root.querySelector('#codesContainer');
+  if (!wrap) return;
+  if (state.dtcs.length === 0) {
+    wrap.innerHTML = `
+      <div class="card healthy-empty">
+        <div class="healthy-icon">✓</div>
+        <div style="font-size:22px; font-weight:700;">No Trouble Codes Stored</div>
+        <div style="font-size:13px; color:var(--ink-secondary); max-width:440px;">
+          OBD-II Modes 03 (Stored), 07 (Pending), and 0A (Permanent) returned zero faults. MIL indicator is OFF and readiness monitors are complete.
+        </div>
+        <span class="status-tag tag-ok" style="margin-top:6px;">ALL SYSTEMS NOMINAL</span>
+      </div>`;
+    return;
+  }
+
+  const sel = state.dtcs[Math.min(state.selectedDtc, state.dtcs.length - 1)];
+  wrap.innerHTML = `
+    <div class="card dtc-list-card">
+      <div class="card-header">
+        <span class="card-label">Detected DTCs (${state.dtcs.length})</span>
+        <span class="status-tag tag-crit">MIL ON</span>
+      </div>
+      <div class="dtc-items">
+        ${state.dtcs.map((d, i) => `
+          <div class="dtc-item ${d.cls} ${i === state.selectedDtc ? 'selected' : ''}" onclick="selectDtc(${i})">
+            <div class="dtc-item-top">
+              <span class="dtc-code">${d.code}</span>
+              <span class="status-tag ${d.cls === 'pending' ? 'tag-warn' : 'tag-crit'}">${d.status}</span>
+            </div>
+            <div class="dtc-short">${d.title}</div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="dtc-list-foot">
+        <span>MODE 03 / 07 / 0A</span>
+        <span>↻ DIAL TO SCROLL</span>
+      </div>
+    </div>
+
+    <div class="card dtc-detail-card">
+      <div>
+        <div class="dtc-hero-row">
+          <div class="dtc-hero-code">${sel.code}</div>
+          <div class="dtc-badges">
+            <span class="status-tag tag-cyan">${sel.system}</span>
+            <span class="status-tag ${sel.cls === 'pending' ? 'tag-warn' : 'tag-crit'}">${sel.status}</span>
+          </div>
+        </div>
+        <div class="dtc-title">${sel.title}</div>
+        <div class="dtc-desc">${sel.desc}</div>
+        <div class="dtc-causes-lbl">Common Diagnostic Checks</div>
+        <div class="cause-chips">
+          ${sel.causes.map(c => `<span class="cause-chip">${c}</span>`).join('')}
+        </div>
+      </div>
+      <div class="dtc-actions">
+        <button class="action-btn btn-primary" onclick="switchView(3)">View Freeze Frame [4]</button>
+        <button class="action-btn btn-danger" onclick="openClearModal()">Clear DTCs [Mode 04]</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderFreeze(root = document) {
+  const grid = root.querySelector('#freezeGrid');
+  if (!grid) return;
+  const hasFault = state.dtcs.length > 0;
+  const badge = root.querySelector('#ffTriggerBadge');
+  const tag = root.querySelector('#ffStatusTag');
+  if (badge) {
+    badge.textContent = hasFault ? `TRIGGER: ${state.dtcs[0].code}` : 'NO FREEZE DATA';
+    badge.style.opacity = hasFault ? '1' : '0.45';
+  }
+  if (tag) {
+    tag.textContent = hasFault ? 'LEAN EVENT' : 'EMPTY';
+    tag.className = `status-tag ${hasFault ? 'tag-warn' : 'tag-ok'}`;
+  }
+  grid.innerHTML = FREEZE_DATA.map(f => `
+    <div class="ff-cell ${hasFault && f.anomaly ? 'anomaly' : ''}">
+      <div class="pid-tile-top">
+        <span class="pid-name">${f.label}</span>
+        <span class="pid-hex">${f.pid}</span>
+      </div>
+      <div class="ff-val">${hasFault ? f.val : '—'}<span class="pid-unit">${hasFault ? f.unit : ''}</span></div>
+      <div class="ff-note">${hasFault ? f.note : 'No fault captured'}</div>
+    </div>
+  `).join('');
+}
+
+function drawO2Scope(canvas) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width / 2, h = canvas.height / 2;
+  ctx.save();
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const gutter = 66;
+  ctx.strokeStyle = '#182233';
+  ctx.lineWidth = 1;
+  [0.2, 0.8].forEach(v => {
+    const y = h - v * (h - 16) - 8;
+    ctx.beginPath(); ctx.moveTo(gutter, y); ctx.lineTo(w - 4, y); ctx.stroke();
+  });
+  ctx.save();
+  ctx.strokeStyle = '#334155';
+  ctx.setLineDash([4, 4]);
+  const yStoich = h - 0.45 * (h - 16) - 8;
+  ctx.beginPath(); ctx.moveTo(gutter, yStoich); ctx.lineTo(w - 4, yStoich); ctx.stroke();
+  ctx.restore();
+
+  // Left axis divider & labels
+  ctx.strokeStyle = '#1b2638';
+  ctx.beginPath(); ctx.moveTo(gutter - 4, 4); ctx.lineTo(gutter - 4, h - 4); ctx.stroke();
+  ctx.fillStyle = '#64748b';
+  ctx.font = '600 9.5px SF Mono, Menlo, monospace';
+  ctx.fillText('1.0V RICH', 6, 14);
+  ctx.fillText('0.45 λ=1', 6, yStoich + 3);
+  ctx.fillText('0.0V LEAN', 6, h - 6);
+
+  const plotLine = (arr, color, width) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    arr.forEach((v, i) => {
+      const x = gutter + (i / (arr.length - 1)) * (w - gutter - 8);
+      const y = h - Math.max(0, Math.min(1, v)) * (h - 16) - 8;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+
+  plotLine(state.o2Hist2, '#10b981', 1.9);
+  plotLine(state.o2Hist1, state.night ? '#e06c3a' : '#00d8ff', 2.3);
+  ctx.restore();
+}
+
+function updateDOM(root = document) {
+  const frac = Math.max(0, Math.min(1, state.rpm / MAX_RPM));
+  const active = root.querySelector('#tachActive');
+  const cap = root.querySelector('#tachCap');
+  const rpmEl = root.querySelector('#rpmReadout');
+  const rpmTag = root.querySelector('#rpmStateTag');
+
+  if (active && activeArcLength) {
+    active.style.strokeDashoffset = (activeArcLength * (1 - frac)).toFixed(1);
+    const stroke = state.rpm >= 6800 ? '#ef4444' : state.rpm >= 6000 ? '#f59e0b' : state.night ? '#e06c3a' : 'url(#rpmCyanGrad)';
+    active.setAttribute('stroke', stroke);
+  }
+  if (cap) {
+    const deg = START_DEG + frac * SWEEP_DEG;
+    const pt = polar(CX, CY, R, deg);
+    cap.setAttribute('cx', pt.x.toFixed(1));
+    cap.setAttribute('cy', pt.y.toFixed(1));
+  }
+  if (rpmEl) {
+    rpmEl.textContent = Math.round(state.rpm).toLocaleString('en-US');
+    rpmEl.className = 'rpm-value' + (state.rpm >= 6800 ? ' redline' : state.rpm >= 6000 ? ' shift' : '');
+  }
+  if (rpmTag) {
+    if (state.rpm >= 6800) { rpmTag.textContent = 'REDLINE'; rpmTag.className = 'status-tag tag-crit'; }
+    else if (state.rpm >= 6000) { rpmTag.textContent = 'SHIFT WARN'; rpmTag.className = 'status-tag tag-warn'; }
+    else { rpmTag.textContent = 'CLOSED LOOP'; rpmTag.className = 'status-tag tag-cyan'; }
+  }
+
+  const setText = (sel, txt) => { const el = root.querySelector(sel); if (el) el.textContent = txt; };
+  setText('#speedReadout', String(Math.round(state.speed)));
+  setText('#loadReadout', String(Math.round(state.load)));
+  setText('#iatReadout', String(Math.round(state.iat)));
+  setText('#throttlePctText', `${state.throttle.toFixed(1)}% · λ ${(1 - state.stft / 200).toFixed(2)}`);
+  const tBar = root.querySelector('#throttleBar');
+  if (tBar) tBar.style.width = `${Math.min(100, state.throttle).toFixed(1)}%`;
+
+  setText('#coolantVal', String(Math.round(state.coolant)));
+  setText('#coolantF', `${Math.round(state.coolant * 9 / 5 + 32)} °F`);
+  const cPip = root.querySelector('#coolantPip');
+  if (cPip) cPip.style.left = `${Math.max(2, Math.min(98, ((state.coolant - 40) / 80) * 100)).toFixed(1)}%`;
+  const cTag = root.querySelector('#coolantTag');
+  const cVal = root.querySelector('#coolantVal');
+  if (cTag && cVal) {
+    if (state.coolant >= 106) { cTag.textContent = 'OVERHEAT'; cTag.className = 'status-tag tag-crit'; cVal.style.color = '#ef4444'; }
+    else if (state.coolant < 70) { cTag.textContent = 'WARMUP'; cTag.className = 'status-tag tag-cyan'; cVal.style.color = '#f8fafc'; }
+    else { cTag.textContent = 'OPERATING'; cTag.className = 'status-tag tag-ok'; cVal.style.color = '#f8fafc'; }
+  }
+
+  setText('#voltVal', state.voltage.toFixed(1));
+  const vPip = root.querySelector('#voltPip');
+  if (vPip) vPip.style.left = `${Math.max(2, Math.min(98, ((state.voltage - 11.0) / 4.5) * 100)).toFixed(1)}%`;
+  const vTag = root.querySelector('#voltTag');
+  const vVal = root.querySelector('#voltVal');
+  if (vTag && vVal) {
+    if (state.voltage < 12.2) { vTag.textContent = 'LOW BATT'; vTag.className = 'status-tag tag-crit'; vVal.style.color = '#ef4444'; }
+    else if (state.voltage > 14.9) { vTag.textContent = 'OVERCHG'; vTag.className = 'status-tag tag-warn'; vVal.style.color = '#f59e0b'; }
+    else { vTag.textContent = 'ALT OK'; vTag.className = 'status-tag tag-ok'; vVal.style.color = '#f8fafc'; }
+  }
+
+  setText('#o2Val', state.o2s1.toFixed(2));
+  const stftNorm = Math.abs(state.stft) < 0.05 ? 0 : state.stft;
+  const ltftNorm = Math.abs(state.ltft) < 0.05 ? 0 : state.ltft;
+  const sSign = stftNorm >= 0 ? '+' : '';
+  const lSign = ltftNorm >= 0 ? '+' : '';
+  setText('#o2TrimTag', `STFT ${sSign}${stftNorm.toFixed(1)}%`);
+  setText('#ltftMini', `${lSign}${ltftNorm.toFixed(1)}%`);
+  setText('#b1s2Mini', `${state.o2s2.toFixed(2)}V`);
+  setText('#scopeS1', `${state.o2s1.toFixed(2)}V`);
+  setText('#scopeS2', `${state.o2s2.toFixed(2)}V`);
+
+  const mini = root.querySelector('#miniO2Line');
+  if (mini) {
+    const slice = state.o2Hist1.slice(-36);
+    const pts = slice.map((v, i) => `${((i / (slice.length - 1)) * 138 + 2).toFixed(1)},${(40 - v * 34).toFixed(1)}`).join(' ');
+    mini.setAttribute('points', pts);
+    mini.setAttribute('stroke', state.night ? '#e06c3a' : '#00d8ff');
+  }
+
+  setText('#stftVal', `${sSign}${stftNorm.toFixed(1)}%`);
+  setText('#ltftVal', `${lSign}${ltftNorm.toFixed(1)}%`);
+  const setTrimBar = (sel, val) => {
+    const el = root.querySelector(sel);
+    if (!el) return;
+    const pct = Math.min(50, (Math.abs(val) / 25) * 50);
+    el.style.left = val >= 0 ? '50%' : `${50 - pct}%`;
+    el.style.width = `${pct}%`;
+    el.style.background = Math.abs(val) > 10 ? '#f59e0b' : 'var(--cyan)';
+  };
+  setTrimBar('#stftBar', state.stft);
+  setTrimBar('#ltftBar', state.ltft);
+
+  const trimTag = root.querySelector('#trimStatusTag');
+  if (trimTag) {
+    const high = Math.abs(state.stft) > 10 || Math.abs(state.ltft) > 10;
+    trimTag.textContent = high ? 'LEAN DRIFT' : 'IN SPEC';
+    trimTag.className = `status-tag ${high ? 'tag-warn' : 'tag-ok'}`;
+  }
+
+  const pill = root.querySelector('#navDtcPill');
+  const fAlert = root.querySelector('#footerAlert');
+  if (pill && fAlert) {
+    if (state.dtcs.length > 0) {
+      pill.textContent = String(state.dtcs.length);
+      pill.className = 'dtc-pill alert-pulse';
+      fAlert.textContent = `▲ ${state.dtcs.length} TROUBLE CODE${state.dtcs.length > 1 ? 'S' : ''}: ${state.dtcs.map(d => d.code).join(', ')} — PRESS [3]`;
+      fAlert.className = 'footer-alert';
+    } else {
+      pill.textContent = '0';
+      pill.className = 'dtc-pill ok';
+      fAlert.textContent = '✓ NO ACTIVE FAULT CODES · MIL OFF';
+      fAlert.className = 'footer-alert ok';
+    }
+  }
+
+  renderPidGrid(root);
+  drawO2Scope(root.querySelector('#o2ScopeCanvas'));
+}
+
+function switchView(idx) {
+  state.view = idx;
+  document.querySelectorAll('#mainScreen .ct-tab').forEach((el, i) => el.classList.toggle('active', i === idx));
+  document.querySelectorAll('#mainScreen .ct-body').forEach((el, i) => el.classList.toggle('active', i === idx));
+  if (idx === 1) updateDOM(document.getElementById('mainScreen'));
+  if (idx === 2) renderCodes(document.getElementById('mainScreen'));
+  if (idx === 3) renderFreeze(document.getElementById('mainScreen'));
+}
+
+function selectDtc(i) {
+  state.selectedDtc = i;
+  renderCodes(document.getElementById('mainScreen'));
+}
+function focusPid(i) {
+  state.focusedPid = i;
+  renderPidGrid(document.getElementById('mainScreen'));
+}
+
+function rotateDial(dir) {
+  state.dialAngle += dir * 24;
+  const dot = document.getElementById('hwDialDot');
+  if (dot) dot.style.transform = `translateX(-50%) rotate(${state.dialAngle}deg)`;
+  if (state.view === 2 && state.dtcs.length > 0) {
+    state.selectedDtc = (state.selectedDtc + dir + state.dtcs.length) % state.dtcs.length;
+    renderCodes(document.getElementById('mainScreen'));
+  } else if (state.view === 1) {
+    state.focusedPid = (state.focusedPid + dir + 8) % 8;
+    renderPidGrid(document.getElementById('mainScreen'));
+  } else {
+    switchView((state.view + dir + 4) % 4);
+  }
+}
+
+function dialClick() {
+  const modal = document.getElementById('clearModal');
+  if (modal.classList.contains('open')) { confirmClearDtcs(); return; }
+  if (state.view === 2 && state.dtcs.length > 0) switchView(3);
+}
+
+function pressBack() {
+  const modal = document.getElementById('clearModal');
+  if (modal.classList.contains('open')) { closeClearModal(); return; }
+  if (state.view !== 0) switchView(0);
+}
+
+function openClearModal() { document.getElementById('clearModal').classList.add('open'); }
+function closeClearModal() { document.getElementById('clearModal').classList.remove('open'); }
+function confirmClearDtcs() {
+  closeClearModal();
+  setScenario('healthy');
+}
+
+function toggleNight() {
+  state.night = !state.night;
+  document.getElementById('mainScreen').classList.toggle('night-mode', state.night);
+  document.getElementById('btnNight').classList.toggle('active', state.night);
+  updateDOM(document.getElementById('mainScreen'));
+}
+
+function toggleSim() {
+  state.simRunning = !state.simRunning;
+  const btn = document.getElementById('btnSim');
+  btn.textContent = `Live Sim: ${state.simRunning ? 'ON' : 'PAUSED'}`;
+  btn.classList.toggle('active', state.simRunning);
+}
+
+function setScenario(sc) {
+  state.scenario = sc;
+  document.getElementById('btnScenarioFault').className = 'ctrl-btn' + (sc === 'fault' ? ' warn-active' : '');
+  document.getElementById('btnScenarioHealthy').className = 'ctrl-btn' + (sc === 'healthy' ? ' active' : '');
+  document.getElementById('btnScenarioHot').className = 'ctrl-btn' + (sc === 'hot' ? ' warn-active' : '');
+
+  if (sc === 'healthy') {
+    state.dtcs = [];
+    state.rpm = 2420; state.speed = 55; state.coolant = 90; state.voltage = 14.3;
+    state.stft = 0.8; state.ltft = 1.6; state.throttle = 19.2; state.load = 29;
+  } else if (sc === 'hot') {
+    state.dtcs = [...DTC_DB];
+    state.rpm = 6980; state.speed = 74; state.coolant = 111; state.voltage = 11.9;
+    state.stft = 14.8; state.ltft = 12.5; state.throttle = 84.0; state.load = 89;
+  } else {
+    state.dtcs = [...DTC_DB];
+    state.rpm = 2840; state.speed = 48; state.coolant = 91; state.voltage = 14.2;
+    state.stft = 1.6; state.ltft = 2.3; state.throttle = 22.4; state.load = 34;
+  }
+  const scr = document.getElementById('mainScreen');
+  renderCodes(scr);
+  renderFreeze(scr);
+  updateDOM(scr);
+  if (document.body.classList.contains('sheet-mode')) buildSheet();
+}
+
+function setLayoutMode(mode) {
+  const isSheet = mode === 'sheet';
+  document.body.classList.toggle('sheet-mode', isSheet);
+  document.getElementById('btnModeSingle').classList.toggle('active', !isSheet);
+  document.getElementById('btnModeSheet').classList.toggle('active', isSheet);
+  if (isSheet) buildSheet();
+}
+
+function buildSheet() {
+  const stage = document.getElementById('sheetStage');
+  const labels = [
+    'View [1] — Live Telemetry Cockpit (800×480)',
+    'View [2] — Live PID Matrix & Dual-Bank O2 Oscilloscope (800×480)',
+    'View [3] — Diagnostic Trouble Codes · Modes 03/07/0A (800×480)',
+    'View [4] — Mode 02 Freeze Frame Snapshot & OBD-II Link (800×480)',
+  ];
+  stage.innerHTML = '';
+  const src = document.getElementById('mainScreen');
+  labels.forEach((lbl, idx) => {
+    const cell = document.createElement('div');
+    cell.className = 'sheet-cell';
+    cell.innerHTML = `<div class="sheet-label">${lbl}</div>`;
+    const frame = document.createElement('div');
+    frame.className = 'sheet-frame';
+    const clone = src.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.querySelectorAll('.ct-tab').forEach((t, i) => t.classList.toggle('active', i === idx));
+    clone.querySelectorAll('.ct-body').forEach((b, i) => b.classList.toggle('active', i === idx));
+    frame.appendChild(clone);
+    cell.appendChild(frame);
+    stage.appendChild(cell);
+    initTachometer(clone);
+    renderCodes(clone);
+    renderFreeze(clone);
+    updateDOM(clone);
+  });
+}
+
+window.addEventListener('keydown', e => {
+  if (e.key === '1') switchView(0);
+  else if (e.key === '2') switchView(1);
+  else if (e.key === '3') switchView(2);
+  else if (e.key === '4') switchView(3);
+  else if (e.key === 'Escape') pressBack();
+  else if (e.key === 'Enter') dialClick();
+  else if (e.key === 'm' || e.key === 'M') toggleNight();
+  else if (e.key === 'ArrowRight') rotateDial(1);
+  else if (e.key === 'ArrowLeft') rotateDial(-1);
+});
+
+document.getElementById('hwDial').addEventListener('wheel', e => {
+  e.preventDefault();
+  rotateDial(e.deltaY > 0 || e.deltaX > 0 ? 1 : -1);
+}, { passive: false });
+
+function stepSimulation() {
+  if (!state.simRunning) return;
+  state.t += 0.08;
+  const s = state.t;
+
+  if (state.scenario === 'hot') {
+    state.rpm = 6750 + 380 * Math.sin(s * 1.4);
+    state.speed = 72 + 4 * Math.sin(s * 0.6);
+    state.coolant = 110 + 1.5 * Math.sin(s * 0.3);
+    state.voltage = 11.8 + 0.15 * Math.sin(s * 2.1);
+    state.throttle = 82 + 6 * Math.sin(s * 1.3);
+    state.load = 87 + 5 * Math.sin(s * 1.3);
+    state.stft = 14.2 + 2.2 * Math.sin(s * 1.2);
+    state.ltft = 12.5;
+  } else {
+    const baseRpm = state.scenario === 'healthy' ? 2450 : 2850;
+    state.rpm = baseRpm + 750 * Math.sin(s * 0.55) + 180 * Math.sin(s * 1.9);
+    state.speed = 46 + 9 * Math.sin(s * 0.35);
+    state.throttle = Math.max(8, 22 + 16 * Math.sin(s * 0.55));
+    state.load = Math.max(15, 33 + 18 * Math.sin(s * 0.55));
+    state.coolant = 90.5 + 1.2 * Math.sin(s * 0.18);
+    state.voltage = 14.2 + 0.08 * Math.sin(s * 2.3);
+    state.stft = (state.scenario === 'healthy' ? 0.6 : 1.8) + 1.9 * Math.sin(s * 1.1);
+    state.maf = 11.2 + (state.rpm / 8000) * 28;
+    state.map = 34 + (state.load / 100) * 48;
+    state.timing = 14 + (state.rpm / 8000) * 22;
+  }
+
+  state.o2s1 = Math.max(0.08, Math.min(0.92, 0.48 + 0.35 * Math.sin(s * 3.4) + 0.04 * Math.cos(s * 7.1)));
+  state.o2s2 = Math.max(0.55, Math.min(0.84, 0.72 + (state.scenario === 'fault' ? 0.09 * Math.sin(s * 2.6) : 0.02 * Math.sin(s * 0.7))));
+  state.o2Hist1.push(state.o2s1); state.o2Hist1.shift();
+  state.o2Hist2.push(state.o2s2); state.o2Hist2.shift();
+
+  if (!document.body.classList.contains('sheet-mode')) {
+    updateDOM(document.getElementById('mainScreen'));
+  }
+}
+
+const mainScreen = document.getElementById('mainScreen');
+initTachometer(mainScreen);
+renderCodes(mainScreen);
+renderFreeze(mainScreen);
+updateDOM(mainScreen);
+
+const params = new URLSearchParams(window.location.search);
+if (params.get('mode') === 'sheet') setLayoutMode('sheet');
+if (params.get('view') !== null) switchView(Number(params.get('view')));
+if (params.get('sim') === '0') toggleSim();
+
+setInterval(stepSimulation, 75);
+</script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="obdCyan" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="65%" stop-color="#00d8ff" />
+      <stop offset="100%" stop-color="#67e8f9" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="#0e131b" stroke="#1e293b" stroke-width="3" />
+  <!-- Background 230-deg tachometer track -->
+  <path
+    d="M 27.7 84.9 A 40 40 0 1 1 100.3 84.9"
+    fill="none"
+    stroke="#1a2332"
+    stroke-width="10"
+    stroke-linecap="round"
+  />
+  <!-- Active cyan RPM sweep -->
+  <path
+    d="M 27.7 84.9 A 40 40 0 0 1 92.8 40.2"
+    fill="none"
+    stroke="url(#obdCyan)"
+    stroke-width="10"
+    stroke-linecap="round"
+  />
+  <!-- Outer warning accents (amber + crimson redline) -->
+  <path
+    d="M 96.4 39.2 A 48 48 0 0 1 106.4 55.6"
+    fill="none"
+    stroke="#f59e0b"
+    stroke-width="3.5"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 108.1 61.2 A 48 48 0 0 1 106.6 88.6"
+    fill="none"
+    stroke="#ef4444"
+    stroke-width="3.5"
+    stroke-linecap="round"
+  />
+  <!-- Leading cap dot -->
+  <circle cx="92.8" cy="40.2" r="4" fill="#f8fafc" />
+  <!-- Diagnostic O2 pulse waveform -->
+  <polyline
+    points="30,74 44,74 51,57 59,86 67,50 75,78 82,68 98,68"
+    fill="none"
+    stroke="#00d8ff"
+    stroke-width="4"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- OBD-II 16-pin minimal bar -->
+  <rect x="44" y="98" width="40" height="8" rx="4" fill="#131a26" stroke="#2e3f58" stroke-width="2" />
+  <circle cx="53" cy="102" r="1.8" fill="#10b981" />
+  <circle cx="64" cy="102" r="1.8" fill="#00d8ff" />
+  <circle cx="75" cy="102" r="1.8" fill="#00d8ff" />
+</svg>

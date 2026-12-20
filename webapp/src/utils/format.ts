@@ -94,11 +94,13 @@ export function connectionStatusLabel(
 export function topBarChipLabel(
   daemonConnected: boolean,
   conn: ConnectionInfo,
+  pollHzOverride?: number,
 ): string {
   if (!daemonConnected) return 'OFFLINE';
+  const hz = pollHzOverride !== undefined ? pollHzOverride : conn.pollHz;
   switch (conn.status) {
     case 'connected':
-      return conn.pollHz > 0 ? `${Math.round(conn.pollHz)} Hz` : 'LIVE';
+      return hz > 0 ? `${Math.round(hz)} Hz` : 'LIVE';
     case 'scanning':
       return 'SCAN...';
     case 'connecting':

@@ -190,21 +190,6 @@ body,
   border: 1px solid #263348;
 }
 
-@keyframes pulseOpacity {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-  }
-}
-
-.dtc-pill.alert-pulse,
-.bt-dot.busy {
-  animation: pulseOpacity 1.8s ease-in-out infinite;
-}
-
 .ct-topbar-right {
   margin-left: auto;
   display: flex;
@@ -561,8 +546,17 @@ body,
   opacity: 0.82;
 }
 
+.range-pip-track {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+
 .range-pip {
   position: absolute;
+  left: 0;
   top: -4px;
   width: 5px;
   height: 18px;
@@ -735,7 +729,12 @@ body,
   position: absolute;
   top: 0;
   bottom: 0;
+  left: 50%;
+  width: 50%;
+  transform-origin: left center;
+  transform: scaleX(0);
   background: var(--cyan);
+  will-change: transform;
 }
 
 .pid-grid {

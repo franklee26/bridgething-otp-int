@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import type { ScannedDevice } from '../types/obd';
 
 interface BleScannerModalProps {
@@ -23,7 +23,7 @@ function rssiBars(rssi: number | null): number {
   return 1;
 }
 
-export function BleScannerModal({
+export const BleScannerModal = memo(function BleScannerModal({
   open,
   scanning,
   devices,
@@ -185,4 +185,4 @@ export function BleScannerModal({
       </div>
     </div>
   );
-}
+});

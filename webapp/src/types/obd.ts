@@ -61,6 +61,11 @@ export interface O2History {
   b1s2: number[];
 }
 
+export interface O2Delta {
+  b1s1: number[];
+  b1s2: number[];
+}
+
 export interface DtcEntry {
   code: string;
   category: DtcCategory;
@@ -103,6 +108,24 @@ export type ServerMessage =
       connection: ConnectionInfo;
       telemetry: Telemetry;
       o2History: O2History;
+      dtcs: DtcEntry[];
+      freezeFrame: FreezeFrame | null;
+    }
+  | {
+      type: 'telemetry';
+      tsMs: number;
+      pollHz: number;
+      telemetry: Telemetry;
+      o2Delta: O2Delta;
+    }
+  | {
+      type: 'connection';
+      tsMs: number;
+      connection: ConnectionInfo;
+    }
+  | {
+      type: 'diagnostics';
+      tsMs: number;
       dtcs: DtcEntry[];
       freezeFrame: FreezeFrame | null;
     }

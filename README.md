@@ -1,6 +1,6 @@
 # bridgething-otp-int
 
-OBD-II live telemetry & diagnostics (`obd2d` Rust daemon + 800×480 webapp) for the Spotify Car Thing running [BridgeThing](https://github.com/JoeyEamigh/bridgething). Version: [config.json](./config.json) (`v1.0.0`).
+OBD-II live telemetry & diagnostics (`obd2d` Rust daemon + 800×480 webapp) for the Spotify Car Thing running [BridgeThing](https://github.com/JoeyEamigh/bridgething).
 
 ## Install
 

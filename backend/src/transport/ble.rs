@@ -164,10 +164,14 @@ mod stub {
 #[cfg(target_os = "linux")]
 mod linux {
     use std::collections::{BTreeMap, HashMap};
+    use std::io;
+    use std::os::fd::{AsRawFd, OwnedFd};
     use std::time::Duration;
 
     use async_trait::async_trait;
     use futures_util::StreamExt;
+    use tokio::io::{Interest, unix::AsyncFd};
+    use tokio::sync::OnceCell;
     use tokio::time::{Instant, sleep, timeout};
     use zbus::proxy::SignalStream;
     use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
@@ -187,6 +191,11 @@ mod linux {
     type Props = HashMap<String, OwnedValue>;
     type Objects = HashMap<OwnedObjectPath, HashMap<String, Props>>;
 
+    async fn system_bus() -> zbus::Result<Connection> {
+        static BUS: OnceCell<Connection> = OnceCell::const_new();
+        BUS.get_or_try_init(Connection::system).await.cloned()
+    }
+
     async fn proxy(
         bus: &Connection,
         path: &str,
@@ -201,7 +210,7 @@ mod linux {
     }
 
     pub(crate) async fn adapter_address(adapter: &str) -> Result<String, TransportError> {
-        let bus = Connection::system().await?;
+        let bus = system_bus().await?;
         let adapter = proxy(&bus, &format!("/org/bluez/{adapter}"), "org.bluez.Adapter1").await?;
         Ok(adapter.get_property("Address").await?)
     }
@@ -255,7 +264,7 @@ mod linux {
         search: Search<'_>,
     ) -> Result<Vec<ScannedDevice>, TransportError> {
         // Scope discovery to this D-Bus client, never another app's adapter session.
-        let bus = Connection::system().await?;
+        let bus = system_bus().await?;
         let adapter_proxy =
             proxy(&bus, &format!("/org/bluez/{adapter}"), "org.bluez.Adapter1").await?;
         let bearer = if transport == TransportKind::BleGatt {
@@ -374,7 +383,7 @@ mod linux {
     ) -> Result<Box<dyn ObdTransport>, TransportError> {
         let mac = normalize_mac(mac)?;
         let path = format!("/org/bluez/{adapter}/dev_{}", mac.replace(':', "_"));
-        let bus = Connection::system().await?;
+        let bus = system_bus().await?;
         if !objects(&bus).await?.keys().any(|key| key.as_str() == path) {
             scan(
                 adapter,
@@ -418,21 +427,31 @@ mod linux {
             }
             let tx = proxy(&bus, &pair.tx.path, CHARACTERISTIC).await?;
             let rx = proxy(&bus, &pair.rx.path, CHARACTERISTIC).await?;
-            let properties = proxy(&bus, &pair.rx.path, "org.freedesktop.DBus.Properties").await?;
-            let notifications = properties.receive_signal("PropertiesChanged").await?;
             let meta = TransportMeta {
                 transport: TransportKind::BleGatt,
                 name: device.get_property::<String>("Name").await.ok(),
                 mac: Some(mac),
                 service_uuid: Some(pair.service.uuid.clone()),
             };
-            rx.call::<_, _, ()>("StartNotify", &()).await?;
+            // BlueZ and the characteristic may support only one of the two acquisitions.
+            let tx_socket = GattSocket::acquire(&tx, "AcquireWrite").await.ok();
+            let notifications = match GattSocket::acquire(&rx, "AcquireNotify").await {
+                Ok(socket) => Notifications::Acquired(socket),
+                Err(_) => {
+                    let properties =
+                        proxy(&bus, &pair.rx.path, "org.freedesktop.DBus.Properties").await?;
+                    let signals = properties.receive_signal("PropertiesChanged").await?;
+                    rx.call::<_, _, ()>("StartNotify", &()).await?;
+                    Notifications::Signals(Box::new(signals))
+                }
+            };
             Ok::<_, TransportError>(BleTransport {
                 device: device.clone(),
                 own_connection: !was_connected,
                 tx,
                 rx,
-                notifications,
+                tx_socket,
+                notifications: Some(notifications),
                 write_type,
                 buffer: ResponseBuffer::default(),
                 connected: true,
@@ -451,12 +470,96 @@ mod linux {
         Ok(Box::new(result?))
     }
 
+    const MAX_MTU: usize = 512;
+
+    struct GattSocket {
+        fd: AsyncFd<OwnedFd>,
+        mtu: usize,
+    }
+
+    impl GattSocket {
+        async fn acquire(characteristic: &Proxy<'_>, method: &str) -> Result<Self, TransportError> {
+            let options = HashMap::<&str, Value>::new();
+            let (fd, mtu): (zbus::zvariant::OwnedFd, u16) =
+                characteristic.call(method, &(options,)).await?;
+            Ok(Self::new(fd.into(), mtu)?)
+        }
+
+        fn new(fd: OwnedFd, mtu: u16) -> io::Result<Self> {
+            // SAFETY: fd owns the live socket; neither fcntl command needs a pointer.
+            unsafe {
+                let flags = libc::fcntl(fd.as_raw_fd(), libc::F_GETFL);
+                if flags < 0
+                    || libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK) < 0
+                {
+                    return Err(io::Error::last_os_error());
+                }
+            }
+            // SAFETY: AsyncFd has exclusive ownership of this nonblocking socket.
+            let fd = unsafe { AsyncFd::register(fd) }.map_err(io::Error::other)?;
+            Ok(Self {
+                fd,
+                mtu: usize::from(mtu).clamp(20, MAX_MTU),
+            })
+        }
+
+        async fn write(&self, line: &[u8]) -> io::Result<()> {
+            for packet in line.chunks(self.mtu) {
+                self.fd
+                    .async_io(Interest::WRITABLE, |fd| {
+                        // SAFETY: packet remains valid for the entire send call.
+                        let n = unsafe {
+                            libc::send(
+                                fd.as_raw_fd(),
+                                packet.as_ptr().cast(),
+                                packet.len(),
+                                libc::MSG_NOSIGNAL,
+                            )
+                        };
+                        if n < 0 {
+                            Err(io::Error::last_os_error())
+                        } else if n as usize != packet.len() {
+                            Err(io::ErrorKind::WriteZero.into())
+                        } else {
+                            Ok(())
+                        }
+                    })
+                    .await?;
+            }
+            Ok(())
+        }
+
+        async fn read(&self, packet: &mut [u8; MAX_MTU]) -> io::Result<usize> {
+            self.fd
+                .async_io(Interest::READABLE, |fd| {
+                    // SAFETY: the negotiated MTU was clamped to the packet buffer's length.
+                    let n = unsafe {
+                        libc::recv(fd.as_raw_fd(), packet.as_mut_ptr().cast(), self.mtu, 0)
+                    };
+                    if n < 0 {
+                        Err(io::Error::last_os_error())
+                    } else if n == 0 {
+                        Err(io::ErrorKind::UnexpectedEof.into())
+                    } else {
+                        Ok(n as usize)
+                    }
+                })
+                .await
+        }
+    }
+
+    enum Notifications {
+        Acquired(GattSocket),
+        Signals(Box<SignalStream<'static>>),
+    }
+
     struct BleTransport {
         device: Proxy<'static>,
         own_connection: bool,
         tx: Proxy<'static>,
         rx: Proxy<'static>,
-        notifications: SignalStream<'static>,
+        tx_socket: Option<GattSocket>,
+        notifications: Option<Notifications>,
         write_type: &'static str,
         buffer: ResponseBuffer,
         connected: bool,
@@ -465,28 +568,45 @@ mod linux {
 
     impl BleTransport {
         async fn exchange(&mut self, cmd: &str) -> Result<String, TransportError> {
-            let options = HashMap::from([("type", Value::from(self.write_type))]);
-            for chunk in format!("{cmd}\r").as_bytes().chunks(20) {
-                self.tx
-                    .call::<_, _, ()>("WriteValue", &(chunk, &options))
-                    .await?;
+            let notifications = self
+                .notifications
+                .as_mut()
+                .ok_or(TransportError::Disconnected)?;
+            let line = format!("{cmd}\r");
+            if let Some(socket) = &self.tx_socket {
+                socket.write(line.as_bytes()).await?;
+            } else {
+                let options = HashMap::from([("type", Value::from(self.write_type))]);
+                for chunk in line.as_bytes().chunks(20) {
+                    self.tx
+                        .call::<_, _, ()>("WriteValue", &(chunk, &options))
+                        .await?;
+                }
             }
+            let mut packet = [0; MAX_MTU];
             loop {
-                let message = self
-                    .notifications
-                    .next()
-                    .await
-                    .ok_or(TransportError::Disconnected)?;
-                let (interface, mut props, _): (String, Props, Vec<String>) =
-                    message.body().deserialize()?;
-                if interface == CHARACTERISTIC
-                    && let Some(data) = props.remove("Value")
-                {
-                    let data = Vec::<u8>::try_from(data)
-                        .map_err(|e| TransportError::Adapter(e.to_string()))?;
-                    if let Some(response) = self.buffer.push(&data)? {
-                        return Ok(response);
+                let response = match notifications {
+                    Notifications::Acquired(socket) => {
+                        let n = socket.read(&mut packet).await?;
+                        self.buffer.push(&packet[..n])?
                     }
+                    Notifications::Signals(signals) => {
+                        let message = signals.next().await.ok_or(TransportError::Disconnected)?;
+                        let (interface, mut props, _): (String, Props, Vec<String>) =
+                            message.body().deserialize()?;
+                        if interface != CHARACTERISTIC {
+                            continue;
+                        }
+                        let Some(data) = props.remove("Value") else {
+                            continue;
+                        };
+                        let data = Vec::<u8>::try_from(data)
+                            .map_err(|e| TransportError::Adapter(e.to_string()))?;
+                        self.buffer.push(&data)?
+                    }
+                };
+                if let Some(response) = response {
+                    return Ok(response);
                 }
             }
         }
@@ -520,11 +640,14 @@ mod linux {
 
         async fn disconnect(&mut self) {
             self.connected = false;
-            let _ = timeout(
-                Duration::from_secs(2),
-                self.rx.call::<_, _, ()>("StopNotify", &()),
-            )
-            .await;
+            self.tx_socket.take();
+            if matches!(self.notifications.take(), Some(Notifications::Signals(_))) {
+                let _ = timeout(
+                    Duration::from_secs(2),
+                    self.rx.call::<_, _, ()>("StopNotify", &()),
+                )
+                .await;
+            }
             if self.own_connection {
                 let _ = timeout(
                     Duration::from_secs(2),
@@ -532,6 +655,20 @@ mod linux {
                 )
                 .await;
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn acquired_sockets_preserve_mtu_packet_boundaries() {
+        let (tx, rx) = std::os::unix::net::UnixDatagram::pair().unwrap();
+        let tx = GattSocket::new(tx.into(), 48).unwrap();
+        let rx = GattSocket::new(rx.into(), u16::MAX).unwrap();
+        let payload = [42; 50];
+        tx.write(&payload).await.unwrap();
+        let mut packet = [0; MAX_MTU];
+        for chunk in payload.chunks(48) {
+            let n = rx.read(&mut packet).await.unwrap();
+            assert_eq!(&packet[..n], chunk);
         }
     }
 }

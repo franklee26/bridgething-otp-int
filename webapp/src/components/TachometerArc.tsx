@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useRef } from 'react';
+import type { TelemetryStore } from '../services/telemetryStore';
 import { clamp, formatRpm } from '../utils/format';
 
 const CX = 221;
@@ -156,13 +157,17 @@ const StaticTachTicks = memo(function StaticTachTicks() {
 });
 
 interface TachometerArcProps {
-  rpm: number | null;
+  telemetryStore: TelemetryStore;
   nightMode: boolean;
 }
 
-export function TachometerArc({ rpm, nightMode }: TachometerArcProps) {
+export const TachometerArc = memo(function TachometerArc({
+  telemetryStore,
+  nightMode,
+}: TachometerArcProps) {
   const activeRef = useRef<SVGPathElement | null>(null);
   const capRef = useRef<SVGCircleElement | null>(null);
+  const rpmValRef = useRef<HTMLDivElement | null>(null);
   const arcLenRef = useRef<number>(0);
 
   useLayoutEffect(() => {
@@ -174,39 +179,86 @@ export function TachometerArc({ rpm, nightMode }: TachometerArcProps) {
       active.style.strokeDasharray = `${len}`;
     }
 
-    const frac = rpm !== null && Number.isFinite(rpm) ? clamp(rpm / MAX_RPM, 0, 1) : 0;
-    const len = arcLenRef.current;
-    active.style.strokeDashoffset = (len * (1 - frac)).toFixed(1);
+    let lastOffset = '';
+    let lastStroke = '';
+    let lastCapX = '';
+    let lastCapY = '';
+    let lastCapOpacity = '';
+    let lastRpmText = '';
+    let lastRpmClass = '';
 
-    const stroke =
-      rpm !== null && rpm >= 6800
-        ? '#ef4444'
-        : rpm !== null && rpm >= 6000
-          ? '#f59e0b'
-          : nightMode
-            ? '#e06c3a'
-            : 'url(#rpmCyanGrad)';
-    active.setAttribute('stroke', stroke);
+    const sync = () => {
+      const rpm = telemetryStore.telemetry.rpm;
+      const validRpm = rpm !== null && Number.isFinite(rpm);
+      const frac = validRpm ? clamp(rpm / MAX_RPM, 0, 1) : 0;
+      const len = arcLenRef.current;
 
-    const cap = capRef.current;
-    if (cap) {
-      if (rpm !== null && Number.isFinite(rpm)) {
-        const pt = polar(CX, CY, R, START_DEG + frac * SWEEP_DEG);
-        cap.setAttribute('cx', pt.x.toFixed(1));
-        cap.setAttribute('cy', pt.y.toFixed(1));
-        cap.setAttribute('opacity', '1');
-      } else {
-        cap.setAttribute('opacity', '0');
+      const offset = (len * (1 - frac)).toFixed(1);
+      if (offset !== lastOffset) {
+        lastOffset = offset;
+        active.style.strokeDashoffset = offset;
       }
-    }
-  }, [rpm, nightMode]);
 
-  const rpmClass =
-    rpm !== null && rpm >= 6800
-      ? 'rpm-value redline'
-      : rpm !== null && rpm >= 6000
-        ? 'rpm-value shift'
-        : 'rpm-value';
+      const stroke =
+        validRpm && rpm >= 6800
+          ? '#ef4444'
+          : validRpm && rpm >= 6000
+            ? '#f59e0b'
+            : nightMode
+              ? '#e06c3a'
+              : 'url(#rpmCyanGrad)';
+      if (stroke !== lastStroke) {
+        lastStroke = stroke;
+        active.setAttribute('stroke', stroke);
+      }
+
+      const cap = capRef.current;
+      if (cap) {
+        if (validRpm) {
+          const pt = polar(CX, CY, R, START_DEG + frac * SWEEP_DEG);
+          const cx = pt.x.toFixed(1);
+          const cy = pt.y.toFixed(1);
+          if (cx !== lastCapX) {
+            lastCapX = cx;
+            cap.setAttribute('cx', cx);
+          }
+          if (cy !== lastCapY) {
+            lastCapY = cy;
+            cap.setAttribute('cy', cy);
+          }
+          if (lastCapOpacity !== '1') {
+            lastCapOpacity = '1';
+            cap.setAttribute('opacity', '1');
+          }
+        } else if (lastCapOpacity !== '0') {
+          lastCapOpacity = '0';
+          cap.setAttribute('opacity', '0');
+        }
+      }
+
+      const rpmEl = rpmValRef.current;
+      if (rpmEl) {
+        const rpmText = formatRpm(rpm);
+        if (rpmText !== lastRpmText) {
+          lastRpmText = rpmText;
+          rpmEl.textContent = rpmText;
+        }
+        const rpmClass =
+          validRpm && rpm >= 6800
+            ? 'rpm-value redline'
+            : validRpm && rpm >= 6000
+              ? 'rpm-value shift'
+              : 'rpm-value';
+        if (rpmClass !== lastRpmClass) {
+          lastRpmClass = rpmClass;
+          rpmEl.className = rpmClass;
+        }
+      }
+    };
+
+    sync();
+    return telemetryStore.subscribe(sync);
+  }, [telemetryStore, nightMode]);
 
   return (
     <>
@@ -216,7 +268,6 @@ export function TachometerArc({ rpm, nightMode }: TachometerArcProps) {
           ref={activeRef}
           d={FULL_ARC_D}
           fill="none"
-          stroke={nightMode ? '#e06c3a' : 'url(#rpmCyanGrad)'}
           strokeWidth="25"
           strokeLinecap="butt"
         />
@@ -225,9 +276,9 @@ export function TachometerArc({ rpm, nightMode }: TachometerArcProps) {
       </svg>
 
       <div className="tach-center">
-        <div className={rpmClass}>{formatRpm(rpm)}</div>
+        <div ref={rpmValRef} className="rpm-value" />
         <div className="rpm-unit">RPM</div>
       </div>
     </>
   );
-}
+});

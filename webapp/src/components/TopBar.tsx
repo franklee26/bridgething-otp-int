@@ -1,4 +1,6 @@
-import type { ConnectionInfo, DtcEntry, Telemetry, ViewId } from '../types/obd';
+import { memo, useLayoutEffect, useRef } from 'react';
+import type { TelemetryStore } from '../services/telemetryStore';
+import type { ConnectionInfo, ViewId } from '../types/obd';
 import { topBarChipLabel } from '../utils/format';
 
 interface TopBarProps {
@@ -6,8 +8,8 @@ interface TopBarProps {
   onSelectView: (view: ViewId) => void;
   daemonConnected: boolean;
   connection: ConnectionInfo;
-  telemetry: Telemetry;
-  dtcs: DtcEntry[];
+  telemetryStore: TelemetryStore;
+  dtcCount: number;
   clockText: string;
 }
 
@@ -18,16 +20,17 @@ const TABS: ReadonlyArray<{ id: ViewId; keyLabel: string; label: string }> = [
   { id: 'freeze', keyLabel: '4', label: 'FREEZE + CONNECT' },
 ];
 
-export function TopBar({
+export const TopBar = memo(function TopBar({
   activeView,
   onSelectView,
   daemonConnected,
   connection,
-  telemetry,
-  dtcs,
+  telemetryStore,
+  dtcCount,
   clockText,
 }: TopBarProps) {
-  const dtcCount = Math.max(dtcs.length, telemetry.dtcCount);
+  const chipTextRef = useRef<HTMLSpanElement | null>(null);
+
   const isAdapterLive = daemonConnected && connection.status === 'connected';
   const isAdapterBusy =
     daemonConnected &&
@@ -43,7 +46,24 @@ export function TopBar({
         ? 'bt-dot warn'
         : 'bt-dot err';
 
-  const chipText = topBarChipLabel(daemonConnected, connection);
+  useLayoutEffect(() => {
+    const syncChip = () => {
+      const el = chipTextRef.current;
+      if (!el) return;
+      const next = topBarChipLabel(
+        daemonConnected,
+        connection,
+        telemetryStore.pollHz,
+      );
+      if (el.textContent !== next) {
+        el.textContent = next;
+      }
+    };
+
+    syncChip();
+    if (!isAdapterLive) return;
+    return telemetryStore.subscribe(syncChip);
+  }, [daemonConnected, connection, isAdapterLive, telemetryStore]);
 
   return (
     <header className="ct-topbar">
@@ -64,7 +84,7 @@ export function TopBar({
                   !daemonConnected
                     ? 'dtc-pill offline'
                     : dtcCount > 0
-                      ? 'dtc-pill alert-pulse'
+                      ? 'dtc-pill'
                       : 'dtc-pill ok'
                 }
               >
@@ -83,10 +103,10 @@ export function TopBar({
           title="Open Freeze + Connect"
         >
           <span className={dotClass} />
-          <span className="bt-chip-text">{chipText}</span>
+          <span ref={chipTextRef} className="bt-chip-text" />
         </button>
         <span className="clock-readout">{clockText}</span>
       </div>
     </header>
   );
-}
+});

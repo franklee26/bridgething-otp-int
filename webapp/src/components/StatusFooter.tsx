@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { APP_CONFIG } from '../config';
 import type { ConnectionInfo } from '../types/obd';
 import {
@@ -12,7 +13,7 @@ interface StatusFooterProps {
   connection: ConnectionInfo;
 }
 
-export function StatusFooter({
+export const StatusFooter = memo(function StatusFooter({
   daemonConnected,
   connection,
 }: StatusFooterProps) {
@@ -47,4 +48,4 @@ export function StatusFooter({
       <span className="footer-version">{APP_CONFIG.versionLabel}</span>
     </footer>
   );
-}
+});

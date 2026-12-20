@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { ToastNotice } from '../hooks/useObdTelemetry';
 
 interface ToastBannerProps {
@@ -5,7 +6,10 @@ interface ToastBannerProps {
   onDismiss: () => void;
 }
 
-export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
+export const ToastBanner = memo(function ToastBanner({
+  toast,
+  onDismiss,
+}: ToastBannerProps) {
   if (!toast) return null;
 
   return (
@@ -20,4 +24,4 @@ export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
       <span className="ct-toast-msg">{toast.message}</span>
     </button>
   );
-}
+});

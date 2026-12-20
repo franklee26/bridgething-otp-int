@@ -16,6 +16,7 @@ pub struct AdapterInfo {
     pub protocol_detail: Option<String>,
     pub voltage: Option<f32>,
     pub supported: HashSet<u8>,
+    pub fast_single_response: bool,
 }
 
 impl Elm327 {
@@ -64,8 +65,8 @@ impl Elm327 {
 
     pub async fn initialize(&mut self) -> Result<AdapterInfo, TransportError> {
         let reset_id = self.text("ATZ").await?;
-        for cmd in ["ATE0", "ATL0", "ATS0", "ATH0", "ATSP0"] {
-            // Some clones reject formatting commands but still return usable data.
+        for cmd in ["ATE0", "ATL0", "ATS0", "ATH0", "ATSP0", "ATAT2"] {
+            // Some clones reject formatting or timing commands but still return usable data.
             self.raw(cmd).await?;
         }
         let id = self.text("ATI").await?.or(reset_id);
@@ -73,11 +74,16 @@ impl Elm327 {
         for cmd in ["0100", "0120", "0140"] {
             supported.extend(supported_pids(&self.request(cmd).await?));
         }
-        if supported.is_empty() && self.request("010C").await?.is_empty() {
+        // The suffixed request hides additional responders, so check ordinary RPM first.
+        let rpm = self.request("010C").await?;
+        if supported.is_empty() && rpm.is_empty() {
             return Err(TransportError::Adapter(
                 "No OBD-II response from vehicle; check ignition and adapter".into(),
             ));
         }
+        let probe = self.request("010C1").await?;
+        let single_rpm = |frames: &[Vec<u8>]| matches!(frames, [frame] if matches!(frame.as_slice(), [0x41, 0x0c, _, _, ..]));
+        let fast_single_response = single_rpm(&rpm) && single_rpm(&probe);
         let protocol_detail = self.text("ATDP").await?;
         let protocol = protocol_detail.as_deref().map(|detail| {
             detail
@@ -94,6 +100,7 @@ impl Elm327 {
             protocol_detail,
             voltage: self.voltage().await?,
             supported,
+            fast_single_response,
         })
     }
 }

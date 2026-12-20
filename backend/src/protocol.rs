@@ -11,9 +11,28 @@ pub fn now_ms() -> u64 {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum ServerMessage {
     Snapshot(Arc<Snapshot>),
+    Telemetry {
+        ts_ms: u64,
+        poll_hz: f32,
+        telemetry: Telemetry,
+        o2_delta: O2History,
+    },
+    Connection {
+        ts_ms: u64,
+        connection: ConnectionInfo,
+    },
+    Diagnostics {
+        ts_ms: u64,
+        dtcs: Arc<Vec<DtcEntry>>,
+        freeze_frame: Arc<Option<FreezeFrame>>,
+    },
     ScanResult {
         devices: Vec<ScannedDevice>,
     },
@@ -97,11 +116,11 @@ pub struct Snapshot {
     pub connection: ConnectionInfo,
     pub telemetry: Telemetry,
     pub o2_history: O2History,
-    pub dtcs: Vec<DtcEntry>,
-    pub freeze_frame: Option<FreezeFrame>,
+    pub dtcs: Arc<Vec<DtcEntry>>,
+    pub freeze_frame: Arc<Option<FreezeFrame>>,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionInfo {
     pub status: Status,
@@ -159,7 +178,7 @@ pub enum Category {
     Permanent,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DtcEntry {
     pub code: String,
@@ -172,7 +191,7 @@ pub struct DtcEntry {
     pub has_freeze_frame: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FreezeFrame {
     pub trigger_dtc: String,
@@ -181,7 +200,7 @@ pub struct FreezeFrame {
     pub entries: Vec<FreezeFrameEntry>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FreezeFrameEntry {
     pub label: String,

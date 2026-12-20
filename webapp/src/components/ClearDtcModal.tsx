@@ -1,10 +1,12 @@
+import { memo } from 'react';
+
 interface ClearDtcModalProps {
   open: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-export function ClearDtcModal({
+export const ClearDtcModal = memo(function ClearDtcModal({
   open,
   onCancel,
   onConfirm,
@@ -46,4 +48,4 @@ export function ClearDtcModal({
       </div>
     </div>
   );
-}
+});

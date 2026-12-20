@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ObdClient, resolveObdWsUrl } from '../services/obdClient';
+import { TelemetryStore } from '../services/telemetryStore';
 import {
   createDefaultConnection,
-  EMPTY_O2_HISTORY,
-  EMPTY_TELEMETRY,
   type ConnectionInfo,
   type DtcEntry,
   type FreezeFrame,
-  type O2History,
   type ScannedDevice,
   type ServerMessage,
-  type Telemetry,
   type ViewId,
 } from '../types/obd';
 
@@ -24,10 +21,11 @@ export interface ObdTelemetryState {
   daemonConnected: boolean;
   daemonUrl: string;
   connection: ConnectionInfo;
-  telemetry: Telemetry;
-  o2History: O2History;
+  telemetryStore: TelemetryStore;
   dtcs: DtcEntry[];
   freezeFrame: FreezeFrame | null;
+  milOn: boolean;
+  dtcCount: number;
   scannedDevices: ScannedDevice[];
   scanningDevices: boolean;
   toast: ToastNotice | null;
@@ -43,23 +41,46 @@ export interface ObdTelemetryState {
 const SCAN_TIMEOUT_MS = 12_000;
 const TOAST_DURATION_MS = 3_400;
 
+function sameConnectionMeta(a: ConnectionInfo, b: ConnectionInfo): boolean {
+  return (
+    a.status === b.status &&
+    a.transport === b.transport &&
+    a.adapterName === b.adapterName &&
+    a.adapterMac === b.adapterMac &&
+    (a.rememberedMac ?? null) === (b.rememberedMac ?? null) &&
+    a.serviceUuid === b.serviceUuid &&
+    a.protocol === b.protocol &&
+    a.protocolDetail === b.protocolDetail &&
+    a.supportedPidCount === b.supportedPidCount &&
+    a.daemonUrl === b.daemonUrl &&
+    a.error === b.error
+  );
+}
+
 export function useObdTelemetry(): ObdTelemetryState {
   const wsUrlRef = useRef<string>(resolveObdWsUrl());
+  const storeRef = useRef<TelemetryStore | null>(null);
+  if (storeRef.current === null) {
+    storeRef.current = new TelemetryStore();
+  }
+  const telemetryStore = storeRef.current;
+
   const clientRef = useRef<ObdClient | null>(null);
   const scanTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const toastSeqRef = useRef(0);
-  const lastDtcSigRef = useRef<string>('[]');
-  const lastFreezeSigRef = useRef<string>('null');
+  const milOnRef = useRef(false);
+  const dtcCountRef = useRef(0);
+  const hasLiveTelemetryRef = useRef(false);
 
   const [daemonConnected, setDaemonConnected] = useState(false);
   const [connection, setConnection] = useState<ConnectionInfo>(() =>
     createDefaultConnection(wsUrlRef.current),
   );
-  const [telemetry, setTelemetry] = useState<Telemetry>(EMPTY_TELEMETRY);
-  const [o2History, setO2History] = useState<O2History>(EMPTY_O2_HISTORY);
   const [dtcs, setDtcs] = useState<DtcEntry[]>([]);
   const [freezeFrame, setFreezeFrame] = useState<FreezeFrame | null>(null);
+  const [milOn, setMilOn] = useState(false);
+  const [dtcCount, setDtcCount] = useState(0);
   const [scannedDevices, setScannedDevices] = useState<ScannedDevice[]>([]);
   const [scanningDevices, setScanningDevices] = useState(false);
   const [toast, setToast] = useState<ToastNotice | null>(null);
@@ -92,22 +113,67 @@ export function useObdTelemetry(): ObdTelemetryState {
   }, []);
 
   useEffect(() => {
+    const syncCoarseFaultFlags = (nextMilOn: boolean, nextDtcCount: number) => {
+      if (nextMilOn !== milOnRef.current) {
+        milOnRef.current = nextMilOn;
+        setMilOn(nextMilOn);
+      }
+      if (nextDtcCount !== dtcCountRef.current) {
+        dtcCountRef.current = nextDtcCount;
+        setDtcCount(nextDtcCount);
+      }
+    };
+
     const handleMessage = (msg: ServerMessage) => {
       switch (msg.type) {
         case 'snapshot': {
-          setConnection(msg.connection);
-          setTelemetry(msg.telemetry);
-          setO2History(msg.o2History);
-          const dtcSig = JSON.stringify(msg.dtcs);
-          if (dtcSig !== lastDtcSigRef.current) {
-            lastDtcSigRef.current = dtcSig;
-            setDtcs(msg.dtcs);
+          hasLiveTelemetryRef.current =
+            msg.connection.status === 'connected' ||
+            msg.o2History.b1s1.length > 0 ||
+            msg.o2History.b1s2.length > 0 ||
+            msg.telemetry.rpm !== null;
+          telemetryStore.applySnapshot(
+            msg.telemetry,
+            msg.o2History,
+            msg.connection.pollHz,
+          );
+          setConnection((prev) =>
+            sameConnectionMeta(prev, msg.connection) ? prev : msg.connection,
+          );
+          syncCoarseFaultFlags(msg.telemetry.milOn, msg.telemetry.dtcCount);
+          setDtcs(msg.dtcs);
+          setFreezeFrame(msg.freezeFrame);
+          break;
+        }
+        case 'telemetry': {
+          hasLiveTelemetryRef.current = true;
+          telemetryStore.applyTelemetry(msg.telemetry, msg.o2Delta, msg.pollHz);
+          syncCoarseFaultFlags(msg.telemetry.milOn, msg.telemetry.dtcCount);
+          break;
+        }
+        case 'connection': {
+          const nextStatus = msg.connection.status;
+          if (
+            hasLiveTelemetryRef.current &&
+            (nextStatus === 'connecting' ||
+              nextStatus === 'disconnected' ||
+              nextStatus === 'error')
+          ) {
+            hasLiveTelemetryRef.current = false;
+            telemetryStore.reset();
+            syncCoarseFaultFlags(false, 0);
+          } else {
+            telemetryStore.setPollHz(msg.connection.pollHz);
           }
-          const freezeSig = JSON.stringify(msg.freezeFrame);
-          if (freezeSig !== lastFreezeSigRef.current) {
-            lastFreezeSigRef.current = freezeSig;
-            setFreezeFrame(msg.freezeFrame);
-          }
+
+          setConnection((prev) =>
+            sameConnectionMeta(prev, msg.connection) ? prev : msg.connection,
+          );
+          break;
+        }
+        case 'diagnostics': {
+          setDtcs(msg.dtcs);
+          setFreezeFrame(msg.freezeFrame);
           break;
         }
         case 'scan_result': {
@@ -134,7 +200,10 @@ export function useObdTelemetry(): ObdTelemetryState {
           ) {
             break;
           }
-          showToast(msg.ok, msg.message || `${msg.command}: ${msg.ok ? 'OK' : 'Failed'}`);
+          showToast(
+            msg.ok,
+            msg.message || `${msg.command}: ${msg.ok ? 'OK' : 'Failed'}`,
+          );
           break;
       }
     };
@@ -158,6 +227,7 @@ export function useObdTelemetry(): ObdTelemetryState {
 
     return () => {
       clearScanTimer();
+      telemetryStore.cancelPending();
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
@@ -167,7 +237,7 @@ export function useObdTelemetry(): ObdTelemetryState {
         clientRef.current = null;
       }
     };
-  }, [clearScanTimer, showToast]);
+  }, [clearScanTimer, showToast, telemetryStore]);
 
   const setView = useCallback((view: ViewId) => {
     clientRef.current?.send({ type: 'set_view', view });
@@ -206,28 +276,36 @@ export function useObdTelemetry(): ObdTelemetryState {
 
   const connectDevice = useCallback(
     (mac: string | null) => {
-      const sent = clientRef.current?.send({ type: 'connect_device', mac }) ?? false;
+      const sent =
+        clientRef.current?.send({ type: 'connect_device', mac }) ?? false;
       if (!sent) {
         showToast(false, 'Daemon offline — cannot connect adapter');
       } else {
-        showToast(true, mac ? `Connecting to ${mac}...` : 'Auto-connecting adapter...');
+        showToast(
+          true,
+          mac ? `Connecting to ${mac}...` : 'Auto-connecting adapter...',
+        );
       }
     },
     [showToast],
   );
 
-  const setMockScenario = useCallback((scenario: 'fault' | 'healthy' | 'hot') => {
-    clientRef.current?.send({ type: 'set_mock_scenario', scenario });
-  }, []);
+  const setMockScenario = useCallback(
+    (scenario: 'fault' | 'healthy' | 'hot') => {
+      clientRef.current?.send({ type: 'set_mock_scenario', scenario });
+    },
+    [],
+  );
 
   return {
     daemonConnected,
     daemonUrl: wsUrlRef.current,
     connection,
-    telemetry,
-    o2History,
+    telemetryStore,
     dtcs,
     freezeFrame,
+    milOn,
+    dtcCount,
     scannedDevices,
     scanningDevices,
     toast,

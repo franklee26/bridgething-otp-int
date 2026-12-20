@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import type { ConnectionInfo, DtcEntry } from '../types/obd';
 
 interface CodesViewProps {
@@ -25,7 +25,7 @@ function shortCategoryLabel(cat: DtcEntry['category']): string {
   return 'STORED';
 }
 
-export function CodesView({
+export const CodesView = memo(function CodesView({
   daemonConnected,
   connection,
   dtcs,
@@ -169,4 +169,4 @@ export function CodesView({
       </div>
     </div>
   );
-}
+});

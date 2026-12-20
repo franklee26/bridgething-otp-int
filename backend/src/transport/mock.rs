@@ -149,7 +149,7 @@ impl MockTransport {
                 self.spaces = false;
                 return "OK".into();
             }
-            "ATH0" | "ATL0" | "ATSP0" => return "OK".into(),
+            "ATH0" | "ATL0" | "ATSP0" | "ATAT2" => return "OK".into(),
             "ATDP" => return "AUTO, ISO 15765-4 (CAN 11/500)".into(),
             "ATRV" => return "14.1V".into(),
             "03" if self.has_codes => Some(vec![0x43, 1, 0x01, 0x71]),
@@ -159,9 +159,13 @@ impl MockTransport {
                 self.has_codes = false;
                 Some(vec![0x44])
             }
-            _ if cmd.starts_with("01") && cmd.len() == 4 => u8::from_str_radix(&cmd[2..], 16)
-                .ok()
-                .and_then(|pid| self.pid(pid)),
+            _ if cmd.starts_with("01")
+                && (cmd.len() == 4 || (cmd.len() == 5 && cmd.ends_with('1'))) =>
+            {
+                u8::from_str_radix(&cmd[2..4], 16)
+                    .ok()
+                    .and_then(|pid| self.pid(pid))
+            }
             _ if cmd.starts_with("02") && cmd.ends_with("00") && cmd.len() == 6 => {
                 u8::from_str_radix(&cmd[2..4], 16)
                     .ok()
@@ -193,9 +197,11 @@ impl ObdTransport for MockTransport {
         cmd: &str,
         timeout: Duration,
     ) -> Result<String, TransportError> {
-        tokio::time::timeout(timeout, tokio::time::sleep(Duration::from_millis(14)))
-            .await
-            .map_err(|_| TransportError::Timeout("mock adapter"))?;
+        if cmd.starts_with("01") {
+            tokio::time::timeout(timeout, tokio::time::sleep(Duration::from_millis(8)))
+                .await
+                .map_err(|_| TransportError::Timeout("mock adapter"))?;
+        }
         let echo = if self.echo {
             format!("{cmd}\r")
         } else {

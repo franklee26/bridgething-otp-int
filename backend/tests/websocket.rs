@@ -102,7 +102,33 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
     let addr = listener.local_addr().unwrap();
     let daemon = tokio::spawn(server::serve_on(listener, options));
     let (mut socket, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
-    let snapshot = receive(&mut socket, |s| s["connection"]["status"] == "connected").await;
+    let first = receive(&mut socket, |_| true).await;
+    assert_eq!(first["type"], "snapshot");
+    if first["connection"]["status"] != "connected" {
+        let connection = receive(&mut socket, |s| s["connection"]["status"] == "connected").await;
+        check_fields(&connection, "type tsMs connection");
+        assert_eq!(connection["type"], "connection");
+        let diagnostics = receive(&mut socket, |s| s["type"] == "diagnostics").await;
+        check_fields(&diagnostics, "type tsMs dtcs freezeFrame");
+        assert_eq!(diagnostics["dtcs"][0]["code"], "P0171");
+        assert_eq!(diagnostics["freezeFrame"]["triggerDtc"], "P0171");
+    }
+    let cockpit = receive(&mut socket, |s| {
+        assert_eq!(s["type"], "telemetry");
+        s["o2Delta"]["b1s1"]
+            .as_array()
+            .is_some_and(|samples| !samples.is_empty())
+    })
+    .await;
+    check_fields(&cockpit, "type tsMs pollHz telemetry o2Delta");
+    check_fields(&cockpit["o2Delta"], "b1s1 b1s2");
+    assert_eq!(cockpit["o2Delta"]["b1s2"], json!([]));
+    assert!(cockpit["pollHz"].as_f64().unwrap() > 0.);
+    assert!(cockpit["telemetry"]["throttlePct"].is_null());
+
+    // A late joiner gets the complete current state, not just the next delta.
+    let (mut root, _) = connect_async(format!("ws://{addr}/")).await.unwrap();
+    let snapshot = receive(&mut root, |_| true).await;
     check_fields(
         &snapshot,
         "type tsMs connection telemetry o2History dtcs freezeFrame",
@@ -158,7 +184,7 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
         initial.telemetry.fuel_system_status.as_deref(),
         Some("CLOSED LOOP")
     );
-    assert!(!initial.o2_history.b1s1.is_empty() && !initial.o2_history.b1s2.is_empty());
+    assert!(!initial.o2_history.b1s1.is_empty() && initial.o2_history.b1s2.is_empty());
 
     let mut http = TcpStream::connect(addr).await.unwrap();
     http.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
@@ -169,32 +195,49 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
     let health: Value = serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();
     assert_eq!(health, json!({"ok":true, "status":"connected"}));
 
-    let (mut root, _) = connect_async(format!("ws://{addr}/")).await.unwrap();
     command(
         &mut socket,
         json!({"type":"set_view","view":"sensors"}),
         true,
     )
     .await;
+    let sensors = receive(&mut root, |s| {
+        assert_eq!(
+            s["type"], "telemetry",
+            "acks must be private to the requester"
+        );
+        s["telemetry"]["ltftB1Pct"].is_number()
+            && s["telemetry"]["intakeTempC"].is_number()
+            && s["o2Delta"]["b1s2"]
+                .as_array()
+                .is_some_and(|samples| !samples.is_empty())
+    })
+    .await;
+    assert!(sensors["telemetry"]["throttlePct"].is_number());
+    assert!(sensors["telemetry"]["baroKpa"].is_null());
+    assert!(sensors["tsMs"].as_u64().unwrap() > initial.ts_ms);
+
+    // An unchanged refresh must not send a redundant copy of the codes.
     command(&mut socket, json!({"type":"refresh_dtcs"}), true).await;
     command(&mut socket, json!({"type":"clear_dtcs"}), true).await;
     let cleared = receive(&mut root, |s| {
-        assert_eq!(
-            s["type"], "snapshot",
-            "acks must be private to the requester"
-        );
-        s["telemetry"]["milOn"] == false && s["dtcs"] == json!([])
+        assert!(matches!(
+            s["type"].as_str(),
+            Some("telemetry" | "diagnostics")
+        ));
+        s["type"] == "diagnostics"
     })
     .await;
-    assert_eq!(cleared["telemetry"]["dtcCount"], 0);
+    check_fields(&cleared, "type tsMs dtcs freezeFrame");
+    assert_eq!(cleared["dtcs"], json!([]));
     assert!(cleared["freezeFrame"].is_null());
     let live = receive(&mut root, |s| {
-        s["telemetry"]["rpm"] != snapshot["telemetry"]["rpm"]
-            && s["o2History"]["b1s1"]
-                .as_array()
-                .is_some_and(|samples| samples.len() >= 2)
+        assert_eq!(s["type"], "telemetry");
+        s["telemetry"]["milOn"] == false
     })
     .await;
+    assert_eq!(live["telemetry"]["dtcCount"], 0);
+    assert_ne!(live["telemetry"]["rpm"], snapshot["telemetry"]["rpm"]);
     assert!(live["tsMs"].as_u64().unwrap() > initial.ts_ms);
 
     for (scenario, hot) in [("hot", true), ("healthy", false), ("fault", false)] {
@@ -204,12 +247,17 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
             true,
         )
         .await;
-        let next = receive(&mut socket, |s| s["type"] == "snapshot").await;
+        let next = receive(&mut root, |s| s["type"] == "snapshot").await;
         assert_eq!(
             next["telemetry"]["coolantTempC"].as_f64().unwrap() >= 110.,
             hot
         );
         assert_eq!(next["telemetry"]["milOn"], scenario == "fault");
+        assert_eq!(next["o2History"]["b1s1"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            next["dtcs"].as_array().unwrap().is_empty(),
+            scenario != "fault"
+        );
     }
     command(
         &mut socket,
@@ -234,12 +282,20 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
     assert_eq!(scan["devices"][0]["transport"], "ble_gatt");
     let ack = receive(&mut socket, |s| s["type"] == "command_ack").await;
     assert_eq!(ack["ok"], true);
+    for status in ["scanning", "connected"] {
+        let change = receive(&mut root, |s| s["type"] == "connection").await;
+        check_fields(&change, "type tsMs connection");
+        assert_eq!(change["connection"]["status"], status);
+    }
     command(
         &mut socket,
         json!({"type":"connect_device","mac":null}),
         true,
     )
     .await;
-    receive(&mut socket, |s| s["connection"]["status"] == "connected").await;
+    let reset = receive(&mut root, |s| s["type"] == "diagnostics").await;
+    assert_eq!(reset["dtcs"], json!([]));
+    assert!(reset["freezeFrame"].is_null());
+    receive(&mut root, |s| s["connection"]["status"] == "connected").await;
     daemon.abort();
 }

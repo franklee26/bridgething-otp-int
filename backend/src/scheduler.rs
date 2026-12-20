@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clap::ValueEnum;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior, interval, timeout_at};
 use tracing::{Level, debug, info, warn};
@@ -23,7 +23,6 @@ use crate::transport::{
 use crate::{ServeOptions, TransportMode};
 
 const SLOW_PERIOD: Duration = Duration::from_secs(2);
-const DTC_PERIOD: Duration = Duration::from_secs(20);
 const PUBLISH_PERIOD: Duration = Duration::from_millis(100);
 const RATE_WINDOW: Duration = Duration::from_secs(2);
 const HISTORY_LEN: usize = 64;
@@ -31,6 +30,7 @@ const HISTORY_LEN: usize = 64;
 #[derive(Clone)]
 pub(crate) struct Hub {
     pub snapshots: watch::Receiver<Arc<Snapshot>>,
+    pub events: broadcast::Sender<Arc<str>>,
     pub commands: mpsc::Sender<Command>,
 }
 
@@ -58,6 +58,7 @@ async fn prepare(options: ServeOptions) -> io::Result<(Hub, Scheduler)> {
     let devices = DeviceState::load(options.state_path()).await;
     let state = initial_snapshot(&options, options.device.as_ref(), &devices);
     let (publish, snapshots) = watch::channel(Arc::new(state.clone()));
+    let (events, _) = broadcast::channel(32);
     let (commands, requests) = mpsc::channel(16);
     let worker = Scheduler {
         explicit_device: options.device.clone(),
@@ -67,6 +68,7 @@ async fn prepare(options: ServeOptions) -> io::Result<(Hub, Scheduler)> {
         capture,
         state,
         publish,
+        events: events.clone(),
         requests,
         sensors_view: false,
         backoff: 1,
@@ -75,6 +77,7 @@ async fn prepare(options: ServeOptions) -> io::Result<(Hub, Scheduler)> {
     Ok((
         Hub {
             snapshots,
+            events,
             commands,
         },
         worker,
@@ -108,15 +111,17 @@ fn initial_snapshot(
 struct Session {
     elm: Elm327,
     supported: HashSet<u8>,
+    fast_single_response: bool,
     connected_at: Instant,
     last_data: Instant,
     last_publish: Instant,
     next_slow: Instant,
-    next_dtcs: Instant,
     cycle: u64,
     responses: VecDeque<Instant>,
     upstream: VecDeque<f32>,
     downstream: VecDeque<f32>,
+    pending_upstream: Vec<f32>,
+    pending_downstream: Vec<f32>,
 }
 
 impl Session {
@@ -125,29 +130,50 @@ impl Session {
         Self {
             elm,
             supported: HashSet::new(),
+            fast_single_response: false,
             connected_at: now,
             last_data: now,
             last_publish: now,
             next_slow: now,
-            next_dtcs: now,
             cycle: 0,
             responses: VecDeque::new(),
             upstream: VecDeque::with_capacity(HISTORY_LEN),
             downstream: VecDeque::with_capacity(HISTORY_LEN),
+            pending_upstream: Vec::new(),
+            pending_downstream: Vec::new(),
         }
     }
 
-    fn supports(&self, pid: u8) -> bool {
-        self.supported.is_empty() || self.supported.contains(&pid)
+    async fn pid(&mut self, pid: u8, telemetry: &mut Telemetry) -> Result<bool, TransportError> {
+        if !self.supported.is_empty() && !self.supported.contains(&pid) {
+            return Ok(false);
+        }
+        let suffix = if self.fast_single_response { "1" } else { "" };
+        let frames = self.elm.request(&format!("01{pid:02X}{suffix}")).await?;
+        let decoded = frames
+            .iter()
+            .any(|frame| frame.get(1) == Some(&pid) && pids::decode_frame(frame, telemetry));
+        if decoded {
+            self.record(pid, telemetry);
+        }
+        Ok(decoded)
     }
 
     fn record(&mut self, pid: u8, data: &Telemetry) {
         let now = Instant::now();
         self.last_data = now;
         self.responses.push_back(now);
-        let (history, sample) = match pid {
-            0x14 | 0x24 => (&mut self.upstream, data.o2_b1_s1_v),
-            0x15 => (&mut self.downstream, data.o2_b1_s2_v),
+        let (history, pending, sample) = match pid {
+            0x14 | 0x24 => (
+                &mut self.upstream,
+                &mut self.pending_upstream,
+                data.o2_b1_s1_v,
+            ),
+            0x15 => (
+                &mut self.downstream,
+                &mut self.pending_downstream,
+                data.o2_b1_s2_v,
+            ),
             _ => return,
         };
         if let Some(sample) = sample {
@@ -155,7 +181,13 @@ impl Session {
                 history.pop_front();
             }
             history.push_back(sample);
+            pending.push(sample);
         }
+    }
+
+    fn clear_pending(&mut self) {
+        self.pending_upstream.clear();
+        self.pending_downstream.clear();
     }
 
     fn update_stats(&mut self, snapshot: &mut Snapshot) {
@@ -189,6 +221,7 @@ struct Scheduler {
     capture: Capture,
     state: Snapshot,
     publish: watch::Sender<Arc<Snapshot>>,
+    events: broadcast::Sender<Arc<str>>,
     requests: mpsc::Receiver<Command>,
     sensors_view: bool,
     backoff: u64,
@@ -208,14 +241,69 @@ fn classify_retry(err: &TransportError, last_logged_error: &mut Option<String>) 
 }
 
 impl Scheduler {
-    fn emit(&mut self) {
+    fn publish_snapshot(&mut self) -> Arc<Snapshot> {
         self.state.ts_ms = now_ms();
-        self.publish.send_replace(Arc::new(self.state.clone()));
+        self.publish.send_replace(Arc::new(self.state.clone()))
+    }
+
+    fn broadcast(&self, message: impl FnOnce() -> ServerMessage) {
+        if self.events.receiver_count() == 0 {
+            return;
+        }
+        match serde_json::to_string(&message()) {
+            Ok(text) => {
+                let _ = self.events.send(Arc::from(text));
+            }
+            Err(err) => warn!("Cannot encode WebSocket event: {err}"),
+        }
+    }
+
+    fn emit_changes(&mut self) {
+        let previous = self.publish_snapshot();
+        if previous.connection != self.state.connection {
+            self.broadcast(|| ServerMessage::Connection {
+                ts_ms: self.state.ts_ms,
+                connection: self.state.connection.clone(),
+            });
+        }
+        if previous.dtcs != self.state.dtcs || previous.freeze_frame != self.state.freeze_frame {
+            self.broadcast(|| ServerMessage::Diagnostics {
+                ts_ms: self.state.ts_ms,
+                dtcs: self.state.dtcs.clone(),
+                freeze_frame: self.state.freeze_frame.clone(),
+            });
+        }
+    }
+
+    fn emit_telemetry(&mut self, session: &mut Session) {
+        session.update_stats(&mut self.state);
+        self.publish_snapshot();
+        self.broadcast(|| ServerMessage::Telemetry {
+            ts_ms: self.state.ts_ms,
+            poll_hz: self.state.connection.poll_hz,
+            telemetry: self.state.telemetry.clone(),
+            o2_delta: O2History {
+                b1s1: std::mem::take(&mut session.pending_upstream),
+                b1s2: std::mem::take(&mut session.pending_downstream),
+            },
+        });
+        // Samples published without listeners belong only to the next client's snapshot.
+        session.clear_pending();
     }
 
     fn status(&mut self, status: Status) {
         self.state.connection.status = status;
-        self.emit();
+        self.emit_changes();
+    }
+
+    fn retry_delay(&mut self) -> Duration {
+        let delay = Duration::from_secs(self.backoff);
+        self.backoff = if self.backoff < 15 {
+            (self.backoff * 2).min(15)
+        } else {
+            30
+        };
+        delay
     }
 
     async fn run(mut self) {
@@ -239,11 +327,10 @@ impl Scheduler {
                 self.state.connection.poll_hz = 0.;
                 self.state.telemetry = Telemetry::default();
                 self.state.o2_history = O2History::default();
-                self.state.dtcs.clear();
-                self.state.freeze_frame = None;
+                self.state.dtcs = Arc::default();
+                self.state.freeze_frame = Arc::default();
                 self.status(status);
-                let retry = Instant::now() + Duration::from_secs(self.backoff);
-                self.backoff = (self.backoff * 2).min(10);
+                let retry = Instant::now() + self.retry_delay();
                 while let Ok(Some(command)) = timeout_at(retry, self.requests.recv()).await {
                     if self.command(command, None).await.unwrap_or(false) {
                         break;
@@ -278,6 +365,7 @@ impl Scheduler {
         ) {
             (TransportMode::Ble, _) => &[BleGatt],
             (TransportMode::Rfcomm, _) => &[RfcommSpp],
+            (TransportMode::Auto, _) if info.adapter_mac.is_none() => &[BleGatt],
             (TransportMode::Auto, Some(RfcommSpp)) => &[RfcommSpp, BleGatt],
             (TransportMode::Auto, _) => &[BleGatt, RfcommSpp],
         }
@@ -349,6 +437,7 @@ impl Scheduler {
         info.protocol_detail = adapter.protocol_detail;
         info.supported_pid_count = adapter.supported.len();
         session.supported = adapter.supported;
+        session.fast_single_response = adapter.fast_single_response;
         session.connected_at = Instant::now();
         session.last_data = session.connected_at;
         if let Some(volts) = adapter.voltage {
@@ -356,13 +445,18 @@ impl Scheduler {
             self.state.telemetry.voltage_source = Some("ATRV".into());
         }
         self.poll(session).await?;
+        self.refresh(session).await?;
         self.remember_connected().await;
         self.backoff = 1;
         self.last_logged_error = None;
-        session.update_stats(&mut self.state);
         self.status(Status::Connected);
+        self.emit_telemetry(session);
         info!(transport = ?self.state.connection.transport, "OBD-II connected");
-        let mut tick = interval(Duration::from_millis(10));
+        let mut tick = interval(Duration::from_millis(if self.options.mock {
+            50
+        } else {
+            10
+        }));
         tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
         loop {
             tokio::select! {
@@ -400,29 +494,23 @@ impl Scheduler {
     }
 
     async fn pid(&mut self, session: &mut Session, pid: u8) -> Result<bool, TransportError> {
-        if !session.supports(pid) {
-            return Ok(false);
-        }
-        let frames = session.elm.request(&format!("01{pid:02X}")).await?;
-        let decoded = frames.iter().any(|frame| {
-            frame.get(1) == Some(&pid) && pids::decode_frame(frame, &mut self.state.telemetry)
-        });
-        if decoded {
-            session.record(pid, &self.state.telemetry);
-        }
+        let decoded = session.pid(pid, &mut self.state.telemetry).await?;
         if session.last_publish.elapsed() >= PUBLISH_PERIOD
             && self.state.connection.status == Status::Connected
         {
-            session.update_stats(&mut self.state);
-            self.emit();
+            self.emit_telemetry(session);
         }
         Ok(decoded)
     }
 
     async fn refresh(&mut self, session: &mut Session) -> Result<(), TransportError> {
-        (self.state.dtcs, self.state.freeze_frame) =
+        let (dtcs, freeze_frame) =
             dtc::refresh(&mut session.elm, self.state.telemetry.mil_on).await?;
-        session.next_dtcs = Instant::now() + DTC_PERIOD;
+        self.state.dtcs = Arc::new(dtcs);
+        self.state.freeze_frame = Arc::new(freeze_frame);
+        if self.state.connection.status == Status::Connected {
+            self.emit_changes();
+        }
         Ok(())
     }
 
@@ -430,27 +518,29 @@ impl Scheduler {
         if !session.elm.transport.is_connected() {
             return Err(TransportError::Disconnected);
         }
-        let medium = session.cycle.is_multiple_of(2);
-        let slow = Instant::now() >= session.next_slow;
+        let (fast, medium): (&[u8], &[u8]) = if self.sensors_view {
+            (&[0x14, 0x15, 0x0c], &[0x06, 0x11, 0x04, 0x10, 0x0b, 0x0e])
+        } else {
+            (&[0x0c, 0x14], &[0x0d, 0x04, 0x06])
+        };
+        let poll_medium = session.cycle.is_multiple_of(2);
         session.cycle = session.cycle.wrapping_add(1);
-        for pid in [0x0c, 0x11] {
-            self.pid(session, pid).await?;
+        for &pid in fast {
+            if !self.pid(session, pid).await? && pid == 0x14 {
+                self.pid(session, 0x24).await?;
+            }
         }
-        if !self.pid(session, 0x14).await? {
-            self.pid(session, 0x24).await?;
-        }
-        if medium {
-            for pid in [0x0d, 0x04, 0x06, 0x15] {
+        if poll_medium {
+            for &pid in medium {
                 self.pid(session, pid).await?;
             }
         }
-        if (self.sensors_view && medium) || (!self.sensors_view && slow) {
-            for pid in [0x10, 0x0b, 0x0e, 0x0f, 0x33] {
-                self.pid(session, pid).await?;
-            }
-        }
-        if slow {
+        if Instant::now() >= session.next_slow {
             session.next_slow = Instant::now() + SLOW_PERIOD;
+            if self.sensors_view {
+                self.pid(session, 0x07).await?;
+                self.pid(session, 0x0f).await?;
+            }
             self.pid(session, 0x05).await?;
             if !self.pid(session, 0x42).await?
                 && let Some(volts) = session.elm.voltage().await?
@@ -458,17 +548,17 @@ impl Scheduler {
                 self.state.telemetry.voltage_v = Some(volts);
                 self.state.telemetry.voltage_source = Some("ATRV".into());
             }
+            if !self.sensors_view {
+                self.pid(session, 0x03).await?;
+            }
             let monitor = |t: &Telemetry| (t.mil_on, t.dtc_count);
             let before = monitor(&self.state.telemetry);
-            for pid in [0x07, 0x03, 0x01] {
-                self.pid(session, pid).await?;
+            self.pid(session, 0x01).await?;
+            if self.state.connection.status == Status::Connected
+                && monitor(&self.state.telemetry) != before
+            {
+                self.refresh(session).await?;
             }
-            if monitor(&self.state.telemetry) != before {
-                session.next_dtcs = Instant::now();
-            }
-        }
-        if Instant::now() >= session.next_dtcs {
-            self.refresh(session).await?;
         }
         if session.last_data.elapsed() > Duration::from_secs(15) {
             return Err(TransportError::Timeout("vehicle PID data"));
@@ -500,7 +590,14 @@ impl Scheduler {
         match &command.request {
             ClientMessage::SetView { view } => {
                 if matches!(view.as_str(), "cockpit" | "sensors" | "codes" | "freeze") {
-                    self.sensors_view = view == "sensors";
+                    let sensors = view == "sensors";
+                    if (sensors || self.sensors_view)
+                        && let Some(session) = session
+                    {
+                        session.next_slow = Instant::now();
+                        session.cycle = 0;
+                    }
+                    self.sensors_view = sensors;
                     command.ack(true, "Polling priorities updated");
                 } else {
                     command.ack(false, "Unknown view");
@@ -563,14 +660,19 @@ impl Scheduler {
                 self.options.scenario = scenario;
                 session.upstream.clear();
                 session.downstream.clear();
+                session.clear_pending();
                 session.next_slow = Instant::now();
-                session.next_dtcs = Instant::now();
                 session.cycle = 0;
-                // Suppress intermediate snapshots mixing the old and new scenario.
+                // Publish the new scenario atomically, without deltas for the old one.
                 self.state.connection.status = Status::Initializing;
+                self.state.telemetry = Telemetry::default();
                 self.poll(session).await?;
+                self.refresh(session).await?;
                 session.update_stats(&mut self.state);
-                self.status(Status::Connected);
+                session.clear_pending();
+                self.state.connection.status = Status::Connected;
+                self.publish_snapshot();
+                self.broadcast(|| ServerMessage::Snapshot(self.publish.borrow().clone()));
                 command.ack(true, "Mock scenario updated");
             }
             ClientMessage::RefreshDtcs | ClientMessage::ClearDtcs => {
@@ -591,8 +693,6 @@ impl Scheduler {
                 }
                 self.pid(session, 0x01).await?;
                 self.refresh(session).await?;
-                session.update_stats(&mut self.state);
-                self.emit();
                 command.ack(
                     true,
                     if clear {
@@ -610,11 +710,81 @@ impl Scheduler {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::transport::TransportMeta;
     use clap::Parser;
     use std::path::Path;
+    use std::sync::Mutex;
 
     const SAVED: &str = "00:1D:A5:68:98:8B";
     const OTHER: &str = "FE:00:AB:CD:01:02";
+
+    type CommandLog = Arc<Mutex<Vec<String>>>;
+
+    struct RecordingAdapter {
+        mock: MockTransport,
+        commands: CommandLog,
+        rpm: Option<&'static str>,
+        probe: Option<&'static str>,
+    }
+
+    #[async_trait::async_trait]
+    impl ObdTransport for RecordingAdapter {
+        async fn send_command(
+            &mut self,
+            cmd: &str,
+            timeout: Duration,
+        ) -> Result<String, TransportError> {
+            self.commands.lock().unwrap().push(cmd.into());
+            let override_response = match cmd {
+                "ATAT2" => Some("?\r>"),
+                "010C" => self.rpm,
+                "010C1" => self.probe,
+                _ => None,
+            };
+            if let Some(raw) = override_response {
+                return Ok(raw.into());
+            }
+            self.mock.send_command(cmd, timeout).await
+        }
+
+        fn meta(&self) -> TransportMeta {
+            self.mock.meta()
+        }
+
+        fn is_connected(&self) -> bool {
+            self.mock.is_connected()
+        }
+
+        fn set_scenario(&mut self, scenario: Scenario) -> bool {
+            self.mock.set_scenario(scenario)
+        }
+    }
+
+    fn recorded_session(
+        rpm: Option<&'static str>,
+        probe: Option<&'static str>,
+    ) -> (Session, CommandLog) {
+        let commands = CommandLog::default();
+        let adapter = RecordingAdapter {
+            mock: MockTransport::new(Scenario::Fault),
+            commands: commands.clone(),
+            rpm,
+            probe,
+        };
+        (
+            Session::new(Elm327::new(Box::new(adapter), Capture::default())),
+            commands,
+        )
+    }
+
+    async fn mock_worker() -> (Hub, Scheduler) {
+        let crate::Command::Serve(options) =
+            crate::Cli::parse_from(["obd2d", "serve", "--mock"]).command
+        else {
+            unreachable!()
+        };
+        prepare(options).await.unwrap()
+    }
 
     async fn with_saved_adapter(path: &Path, explicit: Option<&str>) -> (Hub, Scheduler) {
         let crate::Command::Serve(mut options) = crate::Cli::parse_from(["obd2d", "serve"]).command
@@ -681,7 +851,7 @@ mod tests {
                 assert_eq!(worker.plan_connection(), &[RfcommSpp, BleGatt]);
                 assert_eq!(worker.state.connection.adapter_mac.as_deref(), Some(SAVED));
             }
-            assert_eq!(worker.plan_connection(), &[BleGatt, RfcommSpp]);
+            assert_eq!(worker.plan_connection(), &[BleGatt]);
             assert!(worker.state.connection.adapter_mac.is_none());
             assert_eq!(
                 worker.state.connection.remembered_mac.as_deref(),
@@ -696,8 +866,158 @@ mod tests {
             Capture::default(),
         ));
         drop(hub);
+        worker.backoff = 30;
         worker.connected(&mut session).await.unwrap();
         assert_eq!(worker.remembered_misses, 0);
+        assert_eq!(worker.backoff, 1);
+    }
+
+    #[tokio::test]
+    async fn idle_auto_scans_only_ble_and_backs_off_until_user_selection() {
+        let (_hub, mut worker) = mock_worker().await;
+        for delay in [1, 2, 4, 8, 15, 30, 30] {
+            assert_eq!(worker.plan_connection(), &[TransportKind::BleGatt]);
+            assert!(worker.state.connection.adapter_mac.is_none());
+            assert_eq!(worker.retry_delay(), Duration::from_secs(delay));
+        }
+        worker.options.transport = TransportMode::Rfcomm;
+        assert_eq!(worker.plan_connection(), &[TransportKind::RfcommSpp]);
+        select_device(&mut worker, Some(OTHER)).await;
+        assert_eq!(worker.retry_delay(), Duration::from_secs(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn rejected_invalid_or_multi_ecu_rpm_keeps_normal_pid_commands() {
+        for (rpm, probe) in [
+            (None, Some("?\r>")),
+            (None, Some("41 0C 01\r>")),
+            (None, Some("41 0D 42 00\r>")),
+            (Some("7E8 04 41 0C 11 00\r7E9 04 41 0C 12 00\r>"), None),
+        ] {
+            let (hub, mut worker) = mock_worker().await;
+            drop(hub);
+            let (mut session, commands) = recorded_session(rpm, probe);
+            worker.connected(&mut session).await.unwrap();
+            assert!(!session.fast_single_response);
+            let commands = commands.lock().unwrap();
+            assert_eq!(commands.iter().filter(|s| *s == "010C1").count(), 1);
+            assert!(commands.iter().any(|s| s == "0114"));
+            assert!(worker.state.telemetry.rpm.is_some());
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fast_polling_tracks_the_view_and_refreshes_only_on_monitor_changes() {
+        let (hub, mut worker) = mock_worker().await;
+        drop(hub);
+        let (mut session, commands) = recorded_session(None, None);
+        let take_commands = || std::mem::take(&mut *commands.lock().unwrap());
+        worker.connected(&mut session).await.unwrap();
+        assert!(session.fast_single_response);
+        let startup = take_commands();
+        assert!(startup.iter().any(|s| s == "ATAT2"));
+        assert!(startup.windows(2).any(|cmd| cmd == ["010C", "010C1"]));
+        assert_eq!(startup.iter().filter(|s| *s == "03").count(), 1);
+        assert!(!worker.state.dtcs.is_empty());
+
+        tokio::time::advance(Duration::from_secs(21)).await;
+        session.cycle = 0;
+        worker.poll(&mut session).await.unwrap();
+        worker.poll(&mut session).await.unwrap();
+        assert_eq!(
+            take_commands(),
+            [
+                "010C1", "01141", "010D1", "01041", "01061", "01051", "01421", "01031", "01011",
+                "010C1", "01141",
+            ]
+        );
+
+        let (reply, _replies) = mpsc::channel(1);
+        let command = Command {
+            request: ClientMessage::SetView {
+                view: "sensors".into(),
+            },
+            submitted: Instant::now(),
+            reply,
+        };
+        worker.command(command, Some(&mut session)).await.unwrap();
+        worker.poll(&mut session).await.unwrap();
+        worker.poll(&mut session).await.unwrap();
+        assert_eq!(
+            take_commands(),
+            [
+                "01141", "01151", "010C1", "01061", "01111", "01041", "01101", "010B1", "010E1",
+                "01071", "010F1", "01051", "01421", "01011", "01141", "01151", "010C1",
+            ]
+        );
+
+        session.elm.transport.set_scenario(Scenario::Healthy);
+        tokio::time::advance(SLOW_PERIOD).await;
+        worker.poll(&mut session).await.unwrap();
+        let commands = take_commands();
+        assert_eq!(commands[commands.len() - 4..], ["01011", "03", "07", "0A"]);
+        assert!(worker.state.dtcs.is_empty());
+        assert!(worker.state.freeze_frame.is_none());
+    }
+
+    #[tokio::test]
+    async fn new_subscribers_get_history_once_and_share_only_fresh_samples() {
+        let (hub, mut worker) = mock_worker().await;
+        let (mut session, _) = recorded_session(None, None);
+        let mut data = Telemetry {
+            o2_b1_s1_v: Some(0.1),
+            ..Default::default()
+        };
+        session.record(0x14, &data);
+        worker.emit_telemetry(&mut session);
+        assert_eq!(hub.snapshots.borrow().o2_history.b1s1, [0.1]);
+
+        let mut first = hub.events.subscribe();
+        let mut second = hub.events.subscribe();
+        for sample in [0.2, 0.3] {
+            data.o2_b1_s1_v = Some(sample);
+            session.record(0x14, &data);
+        }
+        worker.emit_telemetry(&mut session);
+        let event = first.try_recv().unwrap();
+        assert!(Arc::ptr_eq(&event, &second.try_recv().unwrap()));
+        let ServerMessage::Telemetry { o2_delta, .. } = serde_json::from_str(&event).unwrap()
+        else {
+            panic!("expected telemetry")
+        };
+        assert_eq!(o2_delta.b1s1, [0.2, 0.3]);
+        assert!(o2_delta.b1s2.is_empty());
+        assert_eq!(hub.snapshots.borrow().o2_history.b1s1, [0.1, 0.2, 0.3]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn explicit_refresh_broadcasts_changed_diagnostics_only_once() {
+        let (hub, mut worker) = mock_worker().await;
+        let (mut session, _) = recorded_session(None, None);
+        worker.status(Status::Connected);
+        let mut events = hub.events.subscribe();
+        let (reply, _replies) = mpsc::channel(2);
+        for _ in 0..2 {
+            let command = Command {
+                request: ClientMessage::RefreshDtcs,
+                submitted: Instant::now(),
+                reply: reply.clone(),
+            };
+            worker.command(command, Some(&mut session)).await.unwrap();
+        }
+        let event = events.try_recv().unwrap();
+        let ServerMessage::Diagnostics {
+            dtcs, freeze_frame, ..
+        } = serde_json::from_str(&event).unwrap()
+        else {
+            panic!("expected diagnostics")
+        };
+        assert_eq!(dtcs[0].code, "P0171");
+        assert!(freeze_frame.is_some());
+        assert!(matches!(
+            events.try_recv(),
+            Err(broadcast::error::TryRecvError::Empty)
+        ));
     }
 
     #[tokio::test]

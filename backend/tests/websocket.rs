@@ -92,6 +92,12 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
     assert_eq!(snapshot["dtcs"][1]["code"], "P0420");
     assert_eq!(snapshot["dtcs"][1]["category"], "pending");
     assert_eq!(snapshot["freezeFrame"]["triggerDtc"], "P0171");
+    assert_eq!(snapshot["freezeFrame"]["statusLabel"], "LEAN EVENT");
+    let entries = &snapshot["freezeFrame"]["entries"];
+    assert_eq!(entries[2]["value"], "199");
+    assert_eq!(entries[2]["unit"], "°F");
+    assert_eq!(entries[6]["value"], "2.79");
+    assert_eq!(entries[6]["unit"], "lb/min");
     let message: ServerMessage = serde_json::from_value(snapshot.clone()).unwrap();
     let encoded = serde_json::to_string(&message).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&encoded).unwrap(), snapshot);

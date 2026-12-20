@@ -12,6 +12,8 @@ interface BleScannerModalProps {
   onClose: () => void;
 }
 
+const BAR_HEIGHTS = [8, 12, 16, 20] as const;
+
 function rssiBars(rssi: number | null): number {
   if (rssi === null) return 0;
   if (rssi >= -60) return 4;
@@ -56,22 +58,22 @@ export function BleScannerModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="ct-modal ble-modal">
-        <div className="card-header">
-          <h3 id="bleModalTitle" className="ble-modal-title">
-            Bluetooth OBD-II Adapter Picker
+      <div className="bt-modal">
+        <div className="bt-modal-head">
+          <h3 id="bleModalTitle" className="bt-modal-title">
+            Bluetooth Devices Scanner
           </h3>
-          <span className={`status-tag ${scanning ? 'tag-cyan' : 'tag-ok'}`}>
-            {scanning ? 'SCANNING BLE...' : `${devices.length} FOUND`}
+          <span className={`status-tag ${scanning ? 'tag-warn' : 'tag-cyan'}`}>
+            {scanning ? 'SCANNING...' : `${devices.length} FOUND`}
           </span>
         </div>
 
-        <div className="ble-list">
+        <div className="bt-device-list">
           {devices.length === 0 ? (
-            <div className="ble-empty">
+            <div className="bt-empty">
               {scanning
-                ? 'Scanning nearby BLE GATT & Bluetooth SPP OBD-II dongles...'
-                : 'No OBD-II adapters found yet. Ensure dongle is plugged in and tap Rescan.'}
+                ? 'Scanning nearby BLE & Bluetooth OBD-II adapters...'
+                : 'No OBD-II adapters found. Ensure the dongle is plugged in and tap RESCAN.'}
             </div>
           ) : (
             devices.map((dev, idx) => {
@@ -84,7 +86,7 @@ export function BleScannerModal({
                     rowRefs.current[idx] = node;
                   }}
                   type="button"
-                  className={`ble-row${active ? ' selected' : ''}`}
+                  className={`bt-device-row${active ? ' selected' : ''}`}
                   onClick={() => {
                     if (active) {
                       onConnect(dev.mac);
@@ -93,34 +95,44 @@ export function BleScannerModal({
                     }
                   }}
                 >
-                  <div className="ble-row-main">
-                    <div className="ble-name">
-                      <span>{dev.name || 'Unnamed OBD Adapter'}</span>
+                  <div className="bt-dev-info">
+                    <div className="bt-dev-name-line">
+                      <span className="bt-dev-name">
+                        {dev.name || 'Unnamed OBD Adapter'}
+                      </span>
                       {dev.connected && (
-                        <span className="status-tag tag-ok">CONNECTED</span>
+                        <span className="status-tag tag-ok">LINKED</span>
                       )}
                     </div>
-                    <div className="ble-mac">{dev.mac}</div>
+                    <div className="bt-dev-meta">
+                      <span>{dev.mac}</span>
+                      <span
+                        className={`bt-ble-pill${dev.transport === 'rfcomm_spp' ? ' spp' : ''}`}
+                      >
+                        {dev.transport === 'ble_gatt' ? 'BLE' : 'SPP'}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="ble-row-meta">
-                    <span
-                      className={`status-tag ${dev.transport === 'ble_gatt' ? 'tag-cyan' : 'tag-warn'}`}
-                    >
-                      {dev.transport === 'ble_gatt' ? 'BLE' : 'SPP'}
+                  <div className="bt-sig-wrap">
+                    <span className="bt-rssi">
+                      {dev.rssi !== null ? `${dev.rssi} dBm` : '—'}
                     </span>
-                    <div className="ble-signal">
-                      <span className="ble-rssi">
-                        {dev.rssi !== null ? `${dev.rssi} dBm` : '—'}
-                      </span>
-                      <span className="signal-bars" aria-hidden="true">
-                        {[1, 2, 3, 4].map((lvl) => (
+                    <div
+                      className="sig-bars"
+                      aria-label={`Signal strength ${bars} of 4`}
+                    >
+                      {BAR_HEIGHTS.map((h, bi) => {
+                        const lit = bi < bars;
+                        const barCls = lit ? (bars <= 2 ? 'warn' : 'on') : '';
+                        return (
                           <span
-                            key={lvl}
-                            className={`sig-bar lvl-${lvl}${bars >= lvl ? ' on' : ''}`}
+                            key={h}
+                            className={`sig-bar${barCls ? ` ${barCls}` : ''}`}
+                            style={{ height: `${h}px` }}
                           />
-                        ))}
-                      </span>
+                        );
+                      })}
                     </div>
                   </div>
                 </button>
@@ -129,43 +141,38 @@ export function BleScannerModal({
           )}
         </div>
 
-        <div className="ble-hint-row">
-          <span>↻ DIAL SELECT</span>
-          <span>⏎ OR TAP AGAIN TO CONNECT</span>
-        </div>
-
-        <div className="ble-actions">
+        <div className="bt-modal-actions">
           <button
             type="button"
-            className="action-btn btn-secondary"
+            className="bt-act-btn btn-neutral"
             onClick={onRescan}
             disabled={scanning}
           >
-            {scanning ? 'Scanning...' : 'Rescan'}
+            RESCAN
           </button>
           <button
             type="button"
-            className="action-btn btn-secondary"
+            className="bt-act-btn btn-primary"
             onClick={() => onConnect(null)}
           >
-            Auto-Connect
+            AUTO
           </button>
           <button
             type="button"
-            className="action-btn btn-primary"
+            className="bt-act-btn btn-solid-cyan"
             disabled={!selectedDevice}
             onClick={() => {
               if (selectedDevice) onConnect(selectedDevice.mac);
             }}
           >
-            Connect [⏎]
+            CONNECT
           </button>
           <button
             type="button"
-            className="action-btn btn-muted"
+            className="bt-act-btn btn-neutral"
             onClick={onClose}
           >
-            Close [⎋]
+            CLOSE
           </button>
         </div>
       </div>

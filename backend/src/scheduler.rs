@@ -7,7 +7,7 @@ use clap::ValueEnum;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior, interval, timeout_at};
-use tracing::{info, warn};
+use tracing::{Level, debug, info, warn};
 
 use crate::obd::{dtc, elm327::Elm327, pids};
 use crate::protocol::{
@@ -60,6 +60,7 @@ pub(crate) async fn start(options: ServeOptions) -> io::Result<(Hub, JoinHandle<
         requests,
         sensors_view: false,
         backoff: 1,
+        last_logged_error: None,
     };
     Ok((
         Hub {
@@ -173,6 +174,19 @@ struct Scheduler {
     requests: mpsc::Receiver<Command>,
     sensors_view: bool,
     backoff: u64,
+    last_logged_error: Option<String>,
+}
+
+fn classify_retry(err: &TransportError, last_logged_error: &mut Option<String>) -> (Status, Level) {
+    if matches!(err, TransportError::NoAdapter) {
+        return (Status::Disconnected, Level::DEBUG);
+    }
+    let message = err.to_string();
+    if last_logged_error.as_ref() == Some(&message) {
+        return (Status::Error, Level::DEBUG);
+    }
+    *last_logged_error = Some(message);
+    (Status::Error, Level::WARN)
 }
 
 impl Scheduler {
@@ -190,14 +204,19 @@ impl Scheduler {
         while !self.requests.is_closed() {
             self.state = initial_snapshot(&self.options);
             if let Err(err) = self.attempt().await {
-                warn!("OBD-II: {err}; retry in {}s", self.backoff);
-                self.state.connection.error = Some(err.to_string());
+                let (status, level) = classify_retry(&err, &mut self.last_logged_error);
+                if level == Level::WARN {
+                    warn!("OBD-II: {err}");
+                } else {
+                    debug!("OBD-II: {err}; retry in {}s", self.backoff);
+                }
+                self.state.connection.error = (status == Status::Error).then(|| err.to_string());
                 self.state.connection.poll_hz = 0.;
                 self.state.telemetry = Telemetry::default();
                 self.state.o2_history = O2History::default();
                 self.state.dtcs.clear();
                 self.state.freeze_frame = None;
-                self.status(Status::Error);
+                self.status(status);
                 let retry = Instant::now() + Duration::from_secs(self.backoff);
                 self.backoff = (self.backoff * 2).min(10);
                 while let Ok(Some(command)) = timeout_at(retry, self.requests.recv()).await {
@@ -227,8 +246,7 @@ impl Scheduler {
                 classic = true;
                 device = ble::discover_candidate(&adapter, TransportKind::RfcommSpp).await?;
             }
-            let device =
-                device.ok_or_else(|| TransportError::Adapter("No OBD-II adapter found".into()))?;
+            let device = device.ok_or(TransportError::NoAdapter)?;
             self.state.connection.adapter_name = Some(device.name);
             self.state.connection.adapter_mac = Some(device.mac.clone());
             device.mac
@@ -237,7 +255,7 @@ impl Scheduler {
             self.status(Status::Connecting);
             match ble::connect(&adapter, &mac, false).await {
                 Ok(transport) => return Ok(transport),
-                Err(e) if mode == TransportMode::Auto => warn!("BLE: {e}; trying RFCOMM"),
+                Err(e) if mode == TransportMode::Auto => debug!("BLE: {e}; trying RFCOMM"),
                 Err(e) => return Err(e),
             }
         }
@@ -279,6 +297,7 @@ impl Scheduler {
         }
         self.poll(session).await?;
         self.backoff = 1;
+        self.last_logged_error = None;
         session.update_stats(&mut self.state);
         self.status(Status::Connected);
         info!(transport = ?self.state.connection.transport, "OBD-II connected");
@@ -498,6 +517,24 @@ impl Scheduler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_discovery_is_quiet_and_only_new_failures_warn() {
+        let mut last = None;
+        let idle = (Status::Disconnected, Level::DEBUG);
+        let first = (Status::Error, Level::WARN);
+        let repeat = (Status::Error, Level::DEBUG);
+        let timeout = TransportError::Timeout("GATT response");
+        let elm = TransportError::Adapter("ELM327 initialization failed".into());
+
+        assert_eq!(classify_retry(&TransportError::NoAdapter, &mut last), idle);
+        assert_eq!(classify_retry(&timeout, &mut last), first);
+        assert_eq!(classify_retry(&timeout, &mut last), repeat);
+        assert_eq!(classify_retry(&TransportError::NoAdapter, &mut last), idle);
+        assert_eq!(classify_retry(&timeout, &mut last), repeat);
+        assert_eq!(classify_retry(&elm, &mut last), first);
+        assert_eq!(classify_retry(&elm, &mut last), repeat);
+    }
 
     #[test]
     fn oxygen_rings_keep_newest_64_and_rate_expires_old_responses() {

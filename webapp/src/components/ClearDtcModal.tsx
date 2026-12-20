@@ -22,26 +22,25 @@ export function ClearDtcModal({
       }}
     >
       <div className="ct-modal">
-        <h3 id="clearModalTitle">Clear Diagnostic Trouble Codes (Mode 04)?</h3>
+        <h3 id="clearModalTitle">Clear Trouble Codes?</h3>
         <p>
-          This sends OBD-II Service 04 to erase stored/pending DTCs, reset the
-          MIL (Check Engine Light), and clear Freeze Frame #01 &amp; readiness
-          monitors.
+          Erases stored and pending fault codes, turns off the Check Engine
+          Light, and clears Freeze Frame data.
         </p>
         <div className="dtc-actions modal-actions">
           <button
             type="button"
-            className="action-btn btn-primary"
+            className="action-btn btn-neutral"
             onClick={onCancel}
           >
-            Cancel [⎋]
+            CANCEL
           </button>
           <button
             type="button"
             className="action-btn btn-danger"
             onClick={onConfirm}
           >
-            Confirm Clear [⏎]
+            CLEAR CODES
           </button>
         </div>
       </div>

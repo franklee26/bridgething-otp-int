@@ -140,8 +140,9 @@
     z-index: 2;
   }
   .hw-preset-btn {
-    height: 14px;
-    width: 118px;
+    height: 16px;
+    min-width: 114px;
+    padding: 0 11px;
     background: linear-gradient(180deg, #2b323d 0%, #1b2028 100%);
     border: 1px solid #394250;
     border-bottom: none;
@@ -149,11 +150,12 @@
     color: #8b98ac;
     font-family: var(--font-mono);
     font-size: 9px;
+    white-space: nowrap;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
     transition: transform 80ms, background 120ms, color 120ms;
   }
   .hw-preset-btn:hover {
@@ -168,6 +170,7 @@
   }
   .hw-m-btn {
     margin-left: auto;
+    min-width: 54px;
     width: 54px;
   }
 
@@ -300,8 +303,11 @@
   }
 
   /* ==========================================================================
-     EXACT 800×480 CAR THING WEBAPP VIEWPORT
-     Everything inside .ct-screen is 1:1 production layout for BridgeThing
+     EXACT 800×480 CAR THING WEBAPP VIEWPORT — HIGH-VISIBILITY CAR-MOUNT UI
+     Designed for 3.97" dash-mounted display viewed from 2-3 feet away:
+       - Strict >= 12px typography floor across ALL labels, badges & axes
+       - Zero backdrop-filter, zero CSS blur, zero animated box-shadows
+       - Solid high-contrast surfaces, crisp borders, tabular-nums monospace
      ========================================================================== */
   .ct-screen {
     width: 800px;
@@ -320,23 +326,23 @@
   /* Night Dim Theme (Toggled by M button) */
   .ct-screen.night-mode {
     --bg-base: #040507;
-    --bg-card: #090b0f;
-    --bg-card-hi: #0d1118;
-    --border: #171d27;
-    --ink-primary: #d8dee9;
+    --bg-card: #090c11;
+    --bg-card-hi: #0e131b;
+    --border: #19212e;
+    --ink-primary: #e2e8f0;
     --cyan: #e06c3a;
-    --cyan-dim: rgba(224, 108, 58, 0.16);
+    --cyan-dim: rgba(224, 108, 58, 0.18);
   }
 
-  /* ---- Top Nav Bar (44px) — Spatially aligned with physical keys 1-4 ---- */
+  /* ---- Top Nav Bar (48px) — Spatially aligned with physical keys 1-4 ---- */
   .ct-topbar {
-    height: 44px;
-    padding: 0 12px;
-    background: #0a0d13;
+    height: 48px;
+    padding: 0 10px;
+    background: #0a0e15;
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: stretch;
-    gap: 6px;
+    gap: 4px;
     flex-shrink: 0;
   }
   .ct-tab {
@@ -344,33 +350,36 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    padding: 0 13px;
+    padding: 0 11px;
     background: transparent;
     border: none;
-    color: var(--ink-muted);
+    color: var(--ink-secondary);
     font-family: var(--font-sans);
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
+    white-space: nowrap;
+    flex-shrink: 0;
     cursor: pointer;
   }
   .ct-tab-key {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 700;
-    width: 17px;
-    height: 17px;
-    border-radius: 4px;
-    border: 1px solid #2b3648;
-    color: var(--ink-muted);
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    border: 1px solid #334155;
+    color: var(--ink-secondary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
   }
   .ct-tab.active {
     color: var(--ink-primary);
-    background: #111824;
+    background: #131c2a;
   }
   .ct-tab.active::before {
     content: "";
@@ -378,7 +387,7 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 2px;
+    height: 3px;
     background: var(--cyan);
   }
   .ct-tab.active .ct-tab-key {
@@ -388,19 +397,20 @@
   }
   .dtc-pill {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 700;
-    padding: 1px 6px;
+    line-height: 1;
+    padding: 3px 7px;
     border-radius: 999px;
     background: var(--crimson);
-    color: #fff;
-    min-width: 18px;
+    color: #ffffff;
+    min-width: 22px;
     text-align: center;
   }
   .dtc-pill.ok {
     background: var(--emerald-dim);
-    color: var(--emerald);
-    border: 1px solid rgba(16, 185, 129, 0.35);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.4);
   }
   @keyframes pulseOpacity {
     0%, 100% { opacity: 1; }
@@ -416,37 +426,46 @@
     align-items: center;
     gap: 10px;
     padding-right: 2px;
+    flex-shrink: 0;
   }
   .bt-chip {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 6px;
     font-family: var(--font-mono);
-    font-size: 11px;
-    color: var(--ink-secondary);
-    background: #101621;
-    border: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    background: #111926;
+    border: 1px solid var(--border-bright);
     padding: 4px 9px;
     border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .bt-chip:hover {
+    border-color: var(--cyan);
   }
   .bt-dot {
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--emerald);
+    flex-shrink: 0;
   }
   .clock-readout {
     font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 14px;
+    font-weight: 700;
     color: var(--ink-secondary);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
-  /* ---- Main Content Viewport (406px) ---- */
+  /* ---- Main Content Viewport (398px = 480 - 48 - 34) ---- */
   .ct-body {
-    height: 406px;
-    padding: 12px 12px 10px;
+    height: 398px;
+    padding: 10px 12px;
     display: none;
     flex-shrink: 0;
   }
@@ -454,7 +473,7 @@
     display: flex;
   }
 
-  /* Reusable Card */
+  /* Reusable High-Contrast Card */
   .card {
     background: var(--bg-card);
     border: 1px solid var(--border);
@@ -469,24 +488,27 @@
     gap: 8px;
   }
   .card-label {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--ink-secondary);
+    white-space: nowrap;
   }
   .status-tag {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 700;
-    letter-spacing: 0.06em;
-    padding: 2px 7px;
-    border-radius: 4px;
+    letter-spacing: 0.05em;
+    padding: 3px 8px;
+    border-radius: 5px;
     text-transform: uppercase;
+    white-space: nowrap;
+    line-height: 1.1;
   }
   .tag-ok {
     background: var(--emerald-dim);
-    color: var(--emerald);
+    color: #34d399;
   }
   .tag-cyan {
     background: var(--cyan-dim);
@@ -494,7 +516,7 @@
   }
   .tag-warn {
     background: var(--amber-dim);
-    color: var(--amber);
+    color: #fbbf24;
   }
   .tag-crit {
     background: var(--crimson-dim);
@@ -508,38 +530,50 @@
   }
 
   /* ==========================================================================
-     VIEW 1: COCKPIT (Hero Tachometer + Coolant / Voltage / O2 Right Rail)
+     VIEW 1: COCKPIT (Dominant 230° Hero Tachometer + 3 Bold Telemetry Cards)
      ========================================================================== */
   .view-cockpit {
     width: 100%;
     height: 100%;
     display: grid;
-    grid-template-columns: 468px 1fr;
+    grid-template-columns: 462px 1fr;
     gap: 12px;
   }
 
   .tach-card {
-    padding: 12px 16px 12px;
+    padding: 10px 8px 12px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
   }
+  .tach-corner-left {
+    position: absolute;
+    top: 12px;
+    left: 14px;
+    z-index: 2;
+  }
+  .tach-corner-right {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    z-index: 2;
+  }
   .tach-stage {
     position: relative;
-    width: 100%;
-    height: 298px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    width: 442px;
+    height: 274px;
+    margin: 0 auto;
+    flex-shrink: 0;
   }
   .tach-svg {
-    width: 420px;
-    height: 296px;
+    width: 442px;
+    height: 274px;
+    display: block;
     overflow: visible;
   }
   .tach-center {
     position: absolute;
-    top: 112px;
+    top: 142px;
     left: 0;
     right: 0;
     display: flex;
@@ -549,9 +583,9 @@
   }
   .rpm-value {
     font-family: var(--font-mono);
-    font-size: 54px;
+    font-size: 70px;
     font-weight: 700;
-    line-height: 1;
+    line-height: 0.96;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.04em;
     color: var(--ink-primary);
@@ -559,80 +593,50 @@
   .rpm-value.shift { color: var(--amber); }
   .rpm-value.redline { color: var(--crimson); }
   .rpm-unit {
-    margin-top: 4px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.22em;
-    color: var(--ink-muted);
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.24em;
+    color: var(--ink-secondary);
     text-transform: uppercase;
   }
 
   .tach-substats {
-    position: absolute;
-    bottom: 10px;
-    left: 22px;
-    right: 22px;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    padding: 0 6px;
   }
   .substat {
     background: #090d14;
-    border: 1px solid #192231;
-    border-radius: 7px;
-    padding: 6px 8px;
-    text-align: center;
+    border: 1px solid #1c2738;
+    border-radius: 9px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .substat-lbl {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--ink-secondary);
+    text-transform: uppercase;
   }
   .substat-val {
     font-family: var(--font-mono);
-    font-size: 20px;
+    font-size: 30px;
     font-weight: 700;
     color: var(--ink-primary);
     font-variant-numeric: tabular-nums;
-    line-height: 1.1;
+    line-height: 1;
   }
   .substat-unit {
-    font-size: 10px;
-    color: var(--ink-muted);
-    margin-left: 2px;
-    font-weight: 500;
-  }
-  .substat-lbl {
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    color: var(--ink-muted);
-    text-transform: uppercase;
-    margin-top: 2px;
-  }
-
-  .throttle-strip {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    padding-top: 6px;
-    border-top: 1px solid #161f2d;
-  }
-  .throttle-meta {
-    display: flex;
-    justify-content: space-between;
-    font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 13px;
     color: var(--ink-secondary);
-  }
-  .bar-track {
-    width: 100%;
-    height: 7px;
-    background: var(--bg-track);
-    border-radius: 4px;
-    overflow: hidden;
-    position: relative;
-  }
-  .bar-fill {
-    height: 100%;
-    border-radius: 4px;
-    background: var(--cyan);
-    transform-origin: left center;
+    margin-left: 3px;
+    font-weight: 700;
   }
 
   /* Right Telemetry Stack */
@@ -644,79 +648,70 @@
   }
   .metric-card {
     flex: 1;
-    padding: 11px 14px;
+    padding: 11px 13px 12px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-  }
-  .metric-card.o2-card {
-    flex: 1.18;
   }
   .metric-main {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    margin: 2px 0;
+    gap: 8px;
   }
   .metric-big {
     font-family: var(--font-mono);
-    font-size: 42px;
+    font-size: 50px;
     font-weight: 700;
-    line-height: 1;
+    line-height: 0.96;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.03em;
   }
   .metric-unit {
     font-family: var(--font-mono);
-    font-size: 16px;
-    font-weight: 600;
+    font-size: 20px;
+    font-weight: 700;
     color: var(--ink-secondary);
     margin-left: 3px;
   }
   .metric-aux {
     font-family: var(--font-mono);
-    font-size: 12px;
-    color: var(--ink-muted);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink-secondary);
     font-variant-numeric: tabular-nums;
   }
 
-  /* Range Scale Bar with Safe Zone + Indicator Pip */
+  /* Thick 10px Range Scale Bar + Crisp Pip (zero micro ticks) */
   .range-bar {
     position: relative;
-    height: 8px;
-    border-radius: 4px;
+    height: 10px;
+    border-radius: 5px;
     background: var(--bg-track);
   }
   .range-zone-temp {
     position: absolute;
     inset: 0;
-    border-radius: 4px;
-    background: linear-gradient(90deg, #0ea5e9 0%, #10b981 48%, #10b981 74%, #f59e0b 86%, #ef4444 100%);
-    opacity: 0.72;
+    border-radius: 5px;
+    background: linear-gradient(90deg, #0ea5e9 0%, #10b981 46%, #10b981 74%, #f59e0b 86%, #ef4444 100%);
+    opacity: 0.82;
   }
   .range-zone-volt {
     position: absolute;
     inset: 0;
-    border-radius: 4px;
+    border-radius: 5px;
     background: linear-gradient(90deg, #ef4444 0%, #f59e0b 24%, #10b981 55%, #10b981 82%, #ef4444 100%);
-    opacity: 0.72;
+    opacity: 0.82;
   }
   .range-pip {
     position: absolute;
-    top: -3px;
-    width: 4px;
-    height: 14px;
-    border-radius: 2px;
+    top: -4px;
+    width: 5px;
+    height: 18px;
+    border-radius: 3px;
     background: #ffffff;
+    border: 1px solid #07090d;
     transform: translateX(-50%);
-  }
-  .range-ticks {
-    display: flex;
-    justify-content: space-between;
-    font-family: var(--font-mono);
-    font-size: 9px;
-    color: var(--ink-muted);
-    margin-top: 4px;
   }
 
   .o2-row {
@@ -724,32 +719,35 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    margin-top: 2px;
   }
   .o2-val-sm {
     font-family: var(--font-mono);
-    font-size: 34px;
+    font-size: 44px;
     font-weight: 700;
-    line-height: 1;
+    line-height: 0.96;
+    letter-spacing: -0.04em;
     font-variant-numeric: tabular-nums;
   }
-  .o2-spark {
-    width: 142px;
-    height: 44px;
-    background: #090d14;
-    border: 1px solid #182130;
-    border-radius: 6px;
-    overflow: hidden;
-  }
-  .o2-foot {
-    display: flex;
-    justify-content: space-between;
+  .o2-unit {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 16px;
+    font-weight: 700;
     color: var(--ink-secondary);
+    margin-left: 2px;
+  }
+  .o2-spark {
+    width: 150px;
+    height: 52px;
+    background: #080c13;
+    border: 1px solid #1d293b;
+    border-radius: 7px;
+    overflow: hidden;
+    flex-shrink: 0;
   }
 
   /* ==========================================================================
-     VIEW 2: SENSORS (Dual-Bank O2 Oscilloscope + Trim Bars + 8-PID Matrix)
+     VIEW 2: SENSORS (High-Contrast O2 Scope + Fuel Trims + 3×2 Huge PID Grid)
      ========================================================================== */
   .view-sensors {
     width: 100%;
@@ -759,40 +757,47 @@
     gap: 10px;
   }
   .sensors-top {
-    height: 174px;
+    height: 182px;
     display: grid;
-    grid-template-columns: 492px 1fr;
+    grid-template-columns: 472px 1fr;
     gap: 10px;
+    flex-shrink: 0;
   }
   .scope-card {
     padding: 10px 12px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .scope-legend {
     display: flex;
     align-items: center;
     gap: 12px;
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 13px;
+    font-weight: 700;
   }
   .leg-item {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     color: var(--ink-secondary);
+    white-space: nowrap;
+  }
+  .leg-item strong {
+    color: var(--ink-primary);
+    font-variant-numeric: tabular-nums;
   }
   .leg-swatch {
-    width: 10px;
-    height: 3px;
+    width: 12px;
+    height: 4px;
     border-radius: 2px;
   }
   .scope-canvas-wrap {
     flex: 1;
     background: #080b11;
-    border: 1px solid #182130;
-    border-radius: 7px;
+    border: 1px solid #1b2738;
+    border-radius: 8px;
     position: relative;
     overflow: hidden;
   }
@@ -803,7 +808,7 @@
   }
 
   .trims-card {
-    padding: 10px 13px;
+    padding: 11px 14px 13px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -811,18 +816,32 @@
   .trim-block {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 7px;
   }
   .trim-head {
     display: flex;
+    align-items: baseline;
     justify-content: space-between;
+  }
+  .trim-lbl {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--ink-secondary);
+    text-transform: uppercase;
+  }
+  .trim-num {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--ink-primary);
+    font-variant-numeric: tabular-nums;
   }
   .trim-track {
-    height: 10px;
+    height: 14px;
     background: var(--bg-track);
-    border-radius: 4px;
+    border-radius: 6px;
     position: relative;
     overflow: hidden;
   }
@@ -831,8 +850,10 @@
     left: 50%;
     top: 0;
     bottom: 0;
-    width: 1px;
-    background: #475569;
+    width: 2px;
+    background: #64748b;
+    transform: translateX(-50%);
+    z-index: 2;
   }
   .trim-fill {
     position: absolute;
@@ -840,26 +861,19 @@
     bottom: 0;
     background: var(--cyan);
   }
-  .trim-scale {
-    display: flex;
-    justify-content: space-between;
-    font-family: var(--font-mono);
-    font-size: 9px;
-    color: var(--ink-muted);
-  }
 
   .pid-grid {
     flex: 1;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     grid-template-rows: repeat(2, 1fr);
-    gap: 9px;
+    gap: 10px;
   }
   .pid-tile {
     background: var(--bg-card);
     border: 1px solid var(--border);
-    border-radius: 9px;
-    padding: 10px 12px;
+    border-radius: 10px;
+    padding: 10px 14px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -867,81 +881,81 @@
   }
   .pid-tile.focused {
     border-color: var(--cyan);
-    background: #101b29;
-  }
-  .pid-tile-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+    background: #101d2e;
   }
   .pid-name {
-    font-size: 10px;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 700;
     letter-spacing: 0.08em;
     color: var(--ink-secondary);
     text-transform: uppercase;
   }
-  .pid-hex {
-    font-family: var(--font-mono);
-    font-size: 9px;
-    color: #4b5a72;
-  }
   .pid-val {
     font-family: var(--font-mono);
-    font-size: 27px;
+    font-size: 36px;
     font-weight: 700;
-    line-height: 1.05;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
     color: var(--ink-primary);
+    white-space: nowrap;
   }
   .pid-unit {
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--ink-muted);
-    margin-left: 3px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink-secondary);
+    margin-left: 4px;
+  }
+  .pid-unit-deg {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--ink-secondary);
+    margin-left: 1px;
+    vertical-align: top;
+    line-height: 0.9;
   }
 
   /* ==========================================================================
-     VIEW 3: TROUBLE CODES (DTC List + Mechanic Inspector + Safe Clear)
+     VIEW 3: CODES (Effortless Mechanic Legibility)
      ========================================================================== */
   .view-codes {
     width: 100%;
     height: 100%;
     display: grid;
-    grid-template-columns: 288px 1fr;
+    grid-template-columns: 276px 1fr;
     gap: 12px;
   }
   .dtc-list-card {
-    padding: 11px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
   }
   .dtc-items {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 10px;
     overflow: hidden;
   }
   .dtc-item {
-    background: #0a0e15;
-    border: 1px solid #1b2434;
-    border-left: 3px solid var(--crimson);
-    border-radius: 7px;
-    padding: 9px 10px;
+    background: #0a0f17;
+    border: 1px solid #1d283a;
+    border-left: 4px solid var(--crimson);
+    border-radius: 9px;
+    padding: 12px 13px;
     cursor: pointer;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 6px;
   }
   .dtc-item.pending { border-left-color: var(--amber); }
   .dtc-item.permanent { border-left-color: #a855f7; }
   .dtc-item.selected {
-    background: #131c2b;
+    background: #131f30;
     border-color: var(--cyan);
     border-left-color: var(--crimson);
-    border-left-width: 4px;
+    border-left-width: 5px;
   }
   .dtc-item.pending.selected {
     border-left-color: var(--amber);
@@ -950,33 +964,29 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 6px;
   }
   .dtc-code {
     font-family: var(--font-mono);
-    font-size: 20px;
+    font-size: 26px;
     font-weight: 700;
-    letter-spacing: 0.02em;
+    line-height: 1;
+    letter-spacing: 0.01em;
     color: var(--ink-primary);
   }
   .dtc-short {
-    font-size: 11px;
-    color: var(--ink-secondary);
-    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: #cbd5e1;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .dtc-list-foot {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    color: var(--ink-muted);
-    display: flex;
-    justify-content: space-between;
-    padding-top: 6px;
-    border-top: 1px solid #17202e;
   }
 
   .dtc-detail-card {
-    padding: 15px 18px;
+    padding: 14px 18px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -987,86 +997,120 @@
     justify-content: space-between;
     gap: 12px;
     padding-bottom: 10px;
-    border-bottom: 1px solid #1a2434;
+    border-bottom: 1px solid #1c2738;
+  }
+  .dtc-hero-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
   .dtc-hero-code {
     font-family: var(--font-mono);
-    font-size: 38px;
+    font-size: 46px;
     font-weight: 700;
-    line-height: 1;
+    line-height: 0.95;
+    letter-spacing: -0.02em;
     color: var(--ink-primary);
   }
-  .dtc-badges {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+  .btn-rescan {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 7px;
+    background: #131c2b;
+    border: 1px solid var(--border-bright);
+    color: var(--ink-primary);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-rescan:hover {
+    border-color: var(--cyan);
+    color: var(--cyan);
   }
   .dtc-title {
-    font-size: 18px;
-    font-weight: 600;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.2;
     color: var(--ink-primary);
-    margin-top: 12px;
+    margin-top: 10px;
   }
   .dtc-desc {
-    font-size: 13px;
-    line-height: 1.48;
-    color: var(--ink-secondary);
-    margin-top: 6px;
+    font-size: 15px;
+    line-height: 1.45;
+    color: #cbd5e1;
+    margin-top: 7px;
   }
   .dtc-causes-lbl {
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    color: var(--ink-muted);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--ink-secondary);
     text-transform: uppercase;
-    margin-top: 14px;
+    margin-top: 12px;
     margin-bottom: 7px;
   }
   .cause-chips {
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+    flex-wrap: nowrap;
+    gap: 7px;
+    overflow: hidden;
   }
   .cause-chip {
     font-family: var(--font-mono);
-    font-size: 11px;
-    color: #cbd5e1;
-    background: #131c29;
-    border: 1px solid #243247;
-    padding: 4px 9px;
-    border-radius: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #e2e8f0;
+    background: #141f2f;
+    border: 1px solid #293952;
+    padding: 6px 10px;
+    border-radius: 6px;
+    white-space: nowrap;
   }
   .dtc-actions {
     display: flex;
     gap: 10px;
     padding-top: 12px;
-    border-top: 1px solid #1a2434;
+    border-top: 1px solid #1c2738;
   }
   .action-btn {
     flex: 1;
-    height: 38px;
-    border-radius: 7px;
+    height: 44px;
+    border-radius: 8px;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
     cursor: pointer;
-    border: 1px solid transparent;
+    border: 1.5px solid transparent;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
+    gap: 8px;
+    white-space: nowrap;
   }
   .btn-primary {
     background: var(--cyan-dim);
     border-color: var(--cyan);
     color: var(--cyan);
   }
+  .btn-solid-cyan {
+    background: var(--cyan);
+    border-color: var(--cyan);
+    color: #05080d;
+  }
+  .btn-neutral {
+    background: #131c2b;
+    border-color: var(--border-bright);
+    color: var(--ink-primary);
+  }
   .btn-danger {
     background: var(--crimson-dim);
-    border-color: rgba(239, 68, 68, 0.55);
+    border-color: rgba(239, 68, 68, 0.7);
     color: #fca5a5;
   }
   .healthy-empty {
@@ -1075,26 +1119,37 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 12px;
     text-align: center;
-    padding: 24px;
+    padding: 24px 36px;
   }
   .healthy-icon {
-    width: 60px;
-    height: 60px;
+    width: 68px;
+    height: 68px;
     border-radius: 50%;
     background: var(--emerald-dim);
     border: 2px solid var(--emerald);
-    color: var(--emerald);
-    font-size: 28px;
+    color: #34d399;
+    font-size: 34px;
     font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
   }
+  .healthy-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+  .healthy-copy {
+    font-size: 15px;
+    line-height: 1.45;
+    color: #cbd5e1;
+    max-width: 500px;
+  }
 
   /* ==========================================================================
-     VIEW 4: FREEZE FRAME (Mode 02 Fault Snapshot + OBD-II Link Diagnostics)
+     VIEW 4: FREEZE + CONNECT (3×2 Fault Snapshot + Prominent BLE Connect Bar)
      ========================================================================== */
   .view-freeze {
     width: 100%;
@@ -1104,159 +1159,346 @@
     gap: 10px;
   }
   .freeze-banner {
-    height: 46px;
-    padding: 0 14px;
+    height: 48px;
+    padding: 0 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-shrink: 0;
   }
   .freeze-banner-left {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
   }
   .freeze-trigger {
     font-family: var(--font-mono);
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 700;
     background: var(--crimson-dim);
-    color: #f87171;
-    border: 1px solid rgba(239, 68, 68, 0.45);
-    padding: 3px 9px;
-    border-radius: 5px;
-  }
-  .freeze-meta {
-    font-size: 12px;
-    color: var(--ink-secondary);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.55);
+    padding: 4px 11px;
+    border-radius: 6px;
+    letter-spacing: 0.04em;
   }
   .freeze-grid {
     flex: 1;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     grid-template-rows: repeat(2, 1fr);
-    gap: 9px;
+    gap: 10px;
   }
   .ff-cell {
     background: var(--bg-card);
     border: 1px solid var(--border);
-    border-radius: 9px;
-    padding: 10px 12px;
+    border-radius: 10px;
+    padding: 11px 15px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
   }
   .ff-cell.anomaly {
-    border-color: rgba(245, 158, 11, 0.6);
-    background: #17130d;
+    border: 1.5px solid var(--amber);
+    background: #1b150c;
+  }
+  .ff-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
   .ff-val {
     font-family: var(--font-mono);
-    font-size: 28px;
+    font-size: 36px;
     font-weight: 700;
-    line-height: 1.05;
+    line-height: 1;
+    letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
+    color: var(--ink-primary);
+    white-space: nowrap;
   }
   .ff-cell.anomaly .ff-val {
-    color: var(--amber);
+    color: #fbbf24;
   }
-  .ff-note {
+  .ff-anom-badge {
     font-family: var(--font-mono);
-    font-size: 10px;
-    color: var(--ink-muted);
-  }
-  .ff-cell.anomaly .ff-note {
-    color: #fcd34d;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fbbf24;
+    background: var(--amber-dim);
+    padding: 2px 7px;
+    border-radius: 4px;
+    white-space: nowrap;
   }
 
   .obd-link-bar {
-    height: 74px;
-    padding: 10px 14px;
-    display: grid;
-    grid-template-columns: 1.3fr 1.2fr 0.9fr 0.9fr;
-    gap: 12px;
+    height: 86px;
+    padding: 0 16px;
+    display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+  .link-info-group {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    min-width: 0;
+  }
+  .link-col {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
   }
   .link-col-lbl {
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    color: var(--ink-muted);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--ink-secondary);
     text-transform: uppercase;
-    margin-bottom: 3px;
   }
   .link-col-val {
     font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 15px;
+    font-weight: 700;
     color: var(--ink-primary);
+    white-space: nowrap;
   }
   .link-col-sub {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 12px;
+    font-weight: 600;
     color: var(--ink-secondary);
-    margin-top: 2px;
+    white-space: nowrap;
+  }
+  .bt-scan-cta {
+    height: 48px;
+    padding: 0 20px;
+    border-radius: 9px;
+    background: var(--cyan);
+    border: 2px solid var(--cyan);
+    color: #05080d;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .bt-scan-cta:hover {
+    opacity: 0.92;
   }
 
-  /* ---- Bottom Persistent Status Bar (30px) ---- */
+  /* ---- Bottom Persistent Status Bar (34px — ONLY 2 crisp 13px items) ---- */
   .ct-footer {
-    height: 30px;
-    padding: 0 12px;
-    background: #0a0d13;
+    height: 34px;
+    padding: 0 14px;
+    background: #0a0e15;
     border-top: 1px solid var(--border);
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     font-family: var(--font-mono);
-    font-size: 10px;
-    color: var(--ink-muted);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-secondary);
     flex-shrink: 0;
+  }
+  .footer-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #cbd5e1;
+    white-space: nowrap;
   }
   .footer-alert {
     color: #f87171;
-    font-weight: 600;
-    display: flex;
+    font-weight: 700;
+    display: inline-flex;
     align-items: center;
     gap: 6px;
+    white-space: nowrap;
   }
   .footer-alert.ok {
-    color: var(--emerald);
-  }
-  .footer-hints {
-    display: flex;
-    gap: 10px;
+    color: #34d399;
   }
 
-  /* ---- Clear DTC Confirm Modal (in-viewport, zero blur) ---- */
+  /* ---- In-Viewport Modals (Solid Surfaces, ZERO Blur / Backdrop-Filter) ---- */
   .ct-modal-backdrop {
     position: absolute;
     inset: 0;
-    background: rgba(5, 7, 11, 0.88);
+    background: rgba(4, 6, 10, 0.9);
     display: none;
     align-items: center;
     justify-content: center;
-    z-index: 20;
+    z-index: 30;
   }
   .ct-modal-backdrop.open {
     display: flex;
   }
   .ct-modal {
-    width: 440px;
-    background: #101621;
-    border: 1px solid var(--crimson);
-    border-radius: 12px;
+    width: 488px;
+    background: #0f1520;
+    border: 2px solid var(--crimson);
+    border-radius: 13px;
     padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .ct-modal h3 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #fca5a5;
+  }
+  .ct-modal p {
+    font-size: 15px;
+    line-height: 1.45;
+    color: #cbd5e1;
+  }
+
+  /* ---- Bluetooth Devices Scanner Modal (560px wide, crisp cyan border) ---- */
+  .bt-modal {
+    width: 560px;
+    background: #0f1520;
+    border: 2px solid var(--cyan);
+    border-radius: 13px;
+    padding: 16px 20px 18px;
     display: flex;
     flex-direction: column;
     gap: 12px;
   }
-  .ct-modal h3 {
-    font-size: 16px;
-    color: #fca5a5;
+  .bt-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #1e2c40;
   }
-  .ct-modal p {
-    font-size: 12px;
-    line-height: 1.5;
+  .bt-modal-title {
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    letter-spacing: 0.01em;
+  }
+  .bt-device-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .bt-device-row {
+    background: #090e17;
+    border: 1.5px solid #1d293c;
+    border-radius: 9px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+  }
+  .bt-device-row.selected {
+    background: #122133;
+    border-color: var(--cyan);
+  }
+  .bt-dev-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .bt-dev-name-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bt-dev-name {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    white-space: nowrap;
+  }
+  .bt-dev-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
     color: var(--ink-secondary);
+  }
+  .bt-ble-pill {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--cyan-dim);
+    color: var(--cyan);
+  }
+  .bt-sig-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .bt-rssi {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: #cbd5e1;
+    font-variant-numeric: tabular-nums;
+    width: 62px;
+    text-align: right;
+  }
+  .sig-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 20px;
+  }
+  .sig-bar {
+    width: 5px;
+    border-radius: 2px;
+    background: #243247;
+  }
+  .sig-bar.on {
+    background: var(--emerald);
+  }
+  .sig-bar.warn {
+    background: var(--amber);
+  }
+  .bt-modal-actions {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    padding-top: 6px;
+    border-top: 1px solid #1e2c40;
+  }
+  .bt-act-btn {
+    height: 42px;
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border: 1.5px solid transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
   }
 
   /* ---- 4-Screen Overview Showcase Mode ---- */
@@ -1307,7 +1549,7 @@
   <div class="studio-bar">
     <div class="studio-title">
       <h1>BRIDGETHING OBD-II INTERFACE RENDER</h1>
-      <span class="studio-spec">800×480 · MALI-G31 BUDGET</span>
+      <span class="studio-spec">800×480 · CAR-MOUNT HIGH-VIS · US IMPERIAL</span>
     </div>
     <div class="studio-controls">
       <button class="ctrl-btn active" id="btnModeSingle" onclick="setLayoutMode('single')">Hardware Bezel (1:1)</button>
@@ -1315,6 +1557,7 @@
       <button class="ctrl-btn warn-active" id="btnScenarioFault" onclick="setScenario('fault')">2 DTCs Active</button>
       <button class="ctrl-btn" id="btnScenarioHealthy" onclick="setScenario('healthy')">Healthy (0 DTCs)</button>
       <button class="ctrl-btn" id="btnScenarioHot" onclick="setScenario('hot')">Redline / Overheat</button>
+      <button class="ctrl-btn" id="btnBtModal" onclick="toggleBtModal()">BT Scanner Modal</button>
       <button class="ctrl-btn" id="btnNight" onclick="toggleNight()">Night Amber [M]</button>
       <button class="ctrl-btn active" id="btnSim" onclick="toggleSim()">Live Sim: ON</button>
     </div>
@@ -1327,7 +1570,7 @@
       <button class="hw-preset-btn" data-key="1" onclick="switchView(0)">1 · COCKPIT</button>
       <button class="hw-preset-btn" data-key="2" onclick="switchView(1)">2 · SENSORS</button>
       <button class="hw-preset-btn" data-key="3" onclick="switchView(2)">3 · CODES</button>
-      <button class="hw-preset-btn" data-key="4" onclick="switchView(3)">4 · FREEZE</button>
+      <button class="hw-preset-btn" data-key="4" onclick="switchView(3)">4 · FREEZE + CONNECT</button>
       <button class="hw-preset-btn hw-m-btn" data-key="m" onclick="toggleNight()">M</button>
     </div>
 
@@ -1335,27 +1578,27 @@
       <div class="screen-bezel">
         <!-- EXACT 800x480 SCREEN -->
         <div class="ct-screen" id="mainScreen">
-          <!-- TOP NAV BAR (44px) -->
+          <!-- TOP NAV BAR (48px) -->
           <div class="ct-topbar">
             <button class="ct-tab active" data-tab="0" onclick="switchView(0)">
-              <span class="ct-tab-key">1</span><span>Cockpit</span>
+              <span class="ct-tab-key">1</span><span>COCKPIT</span>
             </button>
             <button class="ct-tab" data-tab="1" onclick="switchView(1)">
-              <span class="ct-tab-key">2</span><span>Sensors</span>
+              <span class="ct-tab-key">2</span><span>SENSORS</span>
             </button>
             <button class="ct-tab" data-tab="2" onclick="switchView(2)">
-              <span class="ct-tab-key">3</span><span>Codes</span>
+              <span class="ct-tab-key">3</span><span>CODES</span>
               <span class="dtc-pill alert-pulse" id="navDtcPill">2</span>
             </button>
             <button class="ct-tab" data-tab="3" onclick="switchView(3)">
-              <span class="ct-tab-key">4</span><span>Freeze</span>
+              <span class="ct-tab-key">4</span><span>FREEZE + CONNECT</span>
             </button>
 
             <div class="ct-topbar-right">
-              <div class="bt-chip">
+              <button class="bt-chip" onclick="openBtModal()" title="Open Bluetooth Devices Scanner">
                 <span class="bt-dot"></span>
-                <span id="topProto">CAN 500k · 14 Hz</span>
-              </div>
+                <span id="topRate">14 Hz</span>
+              </button>
               <span class="clock-readout" id="topClock">09:42</span>
             </div>
           </div>
@@ -1363,16 +1606,14 @@
           <!-- VIEW 1: COCKPIT -->
           <div class="ct-body active" data-view="0">
             <div class="view-cockpit">
-              <!-- Left Hero: Tachometer Arc -->
+              <!-- Left Hero: Dominant 230° Tachometer -->
               <div class="card tach-card">
-                <div class="card-header">
-                  <span class="card-label">Engine Speed · Mode 01</span>
-                  <span class="status-tag tag-cyan" id="rpmStateTag">CLOSED LOOP</span>
-                </div>
+                <span class="card-label tach-corner-left">RPM</span>
+                <span class="status-tag tag-cyan tach-corner-right" id="rpmStateTag">CLOSED LOOP</span>
 
                 <div class="tach-stage">
-                  <svg class="tach-svg" viewBox="0 0 420 296" aria-label="RPM Tachometer">
-                    <!-- Geometry: center (210, 174), r=144, sweep 230 deg (-205° to +25°) -->
+                  <svg class="tach-svg" viewBox="0 0 442 274" aria-label="RPM Tachometer">
+                    <!-- Geometry: center (221, 180), r=152, sweep 230 deg (-205° to +25°) -->
                     <defs>
                       <linearGradient id="rpmCyanGrad" x1="0%" y1="100%" x2="100%" y2="0%">
                         <stop offset="0%" stop-color="#0284c7" />
@@ -1381,114 +1622,88 @@
                       </linearGradient>
                     </defs>
                     <!-- Base dark track -->
-                    <path id="tachTrack" fill="none" stroke="#182231" stroke-width="20" stroke-linecap="butt" />
-                    <!-- Static outer warning bands (6k-6.8k amber, 6.8k-8k crimson) -->
-                    <path id="tachAmberBand" fill="none" stroke="#f59e0b" stroke-width="5" opacity="0.85" />
-                    <path id="tachRedBand" fill="none" stroke="#ef4444" stroke-width="5" opacity="0.95" />
+                    <path id="tachTrack" fill="none" stroke="#182334" stroke-width="25" stroke-linecap="butt" />
+                    <!-- Thicker outer warning bands (6k-6.8k amber, 6.8k-8k crimson) -->
+                    <path id="tachAmberBand" fill="none" stroke="#f59e0b" stroke-width="7" opacity="0.92" />
+                    <path id="tachRedBand" fill="none" stroke="#ef4444" stroke-width="7" opacity="0.98" />
                     <!-- Active live RPM arc -->
-                    <path id="tachActive" fill="none" stroke="url(#rpmCyanGrad)" stroke-width="20" stroke-linecap="butt" />
-                    <!-- Tick marks + numeric scale 0..8 generated via JS -->
+                    <path id="tachActive" fill="none" stroke="url(#rpmCyanGrad)" stroke-width="25" stroke-linecap="butt" />
+                    <!-- Tick marks + bold 16px numeric scale 0..8 generated via JS -->
                     <g id="tachTicks"></g>
                     <!-- Leading cap dot -->
-                    <circle id="tachCap" r="5" fill="#ffffff" />
+                    <circle id="tachCap" r="6" fill="#ffffff" />
                   </svg>
 
                   <div class="tach-center">
                     <div class="rpm-value" id="rpmReadout">2,840</div>
-                    <div class="rpm-unit">RPM × 1</div>
-                  </div>
-
-                  <div class="tach-substats">
-                    <div class="substat">
-                      <div class="substat-val"><span id="speedReadout">48</span><span class="substat-unit">MPH</span></div>
-                      <div class="substat-lbl">Vehicle Speed</div>
-                    </div>
-                    <div class="substat">
-                      <div class="substat-val"><span id="loadReadout">34</span><span class="substat-unit">%</span></div>
-                      <div class="substat-lbl">Calc Load</div>
-                    </div>
-                    <div class="substat">
-                      <div class="substat-val"><span id="iatReadout">28</span><span class="substat-unit">°C</span></div>
-                      <div class="substat-lbl">Intake Air</div>
-                    </div>
+                    <div class="rpm-unit">RPM</div>
                   </div>
                 </div>
 
-                <div class="throttle-strip">
-                  <div class="throttle-meta">
-                    <span>THROTTLE POS (0x11)</span>
-                    <span id="throttlePctText">22.4% · λ 0.99</span>
+                <div class="tach-substats">
+                  <div class="substat">
+                    <span class="substat-lbl">SPEED</span>
+                    <div class="substat-val"><span id="speedReadout">48</span><span class="substat-unit">MPH</span></div>
                   </div>
-                  <div class="bar-track">
-                    <div class="bar-fill" id="throttleBar" style="width: 22.4%"></div>
+                  <div class="substat">
+                    <span class="substat-lbl">LOAD</span>
+                    <div class="substat-val"><span id="loadReadout">34</span><span class="substat-unit">%</span></div>
                   </div>
                 </div>
               </div>
 
-              <!-- Right Stack: Coolant, Voltage, O2 -->
+              <!-- Right Stack: Coolant, Battery, O2 B1·S1 -->
               <div class="cockpit-rail">
                 <!-- Coolant Temp -->
                 <div class="card metric-card">
                   <div class="card-header">
-                    <span class="card-label">Coolant Temp</span>
-                    <span class="status-tag tag-ok" id="coolantTag">OPERATING</span>
+                    <span class="card-label">COOLANT</span>
+                    <span class="status-tag tag-ok" id="coolantTag">OK</span>
                   </div>
                   <div class="metric-main">
                     <div>
-                      <span class="metric-big" id="coolantVal">91</span><span class="metric-unit">°C</span>
+                      <span class="metric-big" id="coolantVal">196</span><span class="metric-unit">°F</span>
                     </div>
-                    <span class="metric-aux" id="coolantF">196 °F</span>
                   </div>
-                  <div>
-                    <div class="range-bar">
-                      <div class="range-zone-temp"></div>
-                      <div class="range-pip" id="coolantPip" style="left: 63.7%"></div>
-                    </div>
-                    <div class="range-ticks"><span>40°C</span><span>90°C NOM</span><span>120°C</span></div>
+                  <div class="range-bar">
+                    <div class="range-zone-temp"></div>
+                    <div class="range-pip" id="coolantPip" style="left: 63.7%"></div>
                   </div>
                 </div>
 
-                <!-- Battery / ECU Voltage -->
+                <!-- Battery Voltage -->
                 <div class="card metric-card">
                   <div class="card-header">
-                    <span class="card-label">Battery / ECU</span>
+                    <span class="card-label">BATTERY</span>
                     <span class="status-tag tag-ok" id="voltTag">ALT OK</span>
                   </div>
                   <div class="metric-main">
                     <div>
                       <span class="metric-big" id="voltVal">14.2</span><span class="metric-unit">V</span>
                     </div>
-                    <span class="metric-aux">PID 0x42 / ATRV</span>
                   </div>
-                  <div>
-                    <div class="range-bar">
-                      <div class="range-zone-volt"></div>
-                      <div class="range-pip" id="voltPip" style="left: 71%"></div>
-                    </div>
-                    <div class="range-ticks"><span>11.0V</span><span>14.2V CHG</span><span>15.5V</span></div>
+                  <div class="range-bar">
+                    <div class="range-zone-volt"></div>
+                    <div class="range-pip" id="voltPip" style="left: 71%"></div>
                   </div>
                 </div>
 
                 <!-- O2 Bank 1 Sensor 1 -->
-                <div class="card metric-card o2-card">
+                <div class="card metric-card">
                   <div class="card-header">
-                    <span class="card-label">O2 Bank 1 · S1</span>
+                    <span class="card-label">O2 B1·S1</span>
                     <span class="status-tag tag-cyan" id="o2TrimTag">STFT +1.6%</span>
                   </div>
                   <div class="o2-row">
                     <div>
-                      <span class="o2-val-sm" id="o2Val">0.78</span><span class="metric-unit">V</span>
+                      <span class="o2-val-sm" id="o2Val">0.78</span><span class="o2-unit">V</span>
                     </div>
                     <div class="o2-spark">
-                      <svg width="142" height="44" viewBox="0 0 142 44">
-                        <line x1="0" y1="22" x2="142" y2="22" stroke="#253247" stroke-dasharray="3 3" stroke-width="1" />
-                        <polyline id="miniO2Line" fill="none" stroke="#00d8ff" stroke-width="2" stroke-linejoin="round" points="" />
+                      <svg width="150" height="52" viewBox="0 0 150 52">
+                        <line x1="0" y1="26" x2="150" y2="26" stroke="#283850" stroke-dasharray="4 4" stroke-width="1.2" />
+                        <polyline id="miniO2Line" fill="none" stroke="#00d8ff" stroke-width="2.8" stroke-linejoin="round" points="" />
                       </svg>
                     </div>
-                  </div>
-                  <div class="o2-foot">
-                    <span>LTFT <strong id="ltftMini" style="color:var(--ink-primary)">+2.3%</strong></span>
-                    <span>B1S2 <strong id="b1s2Mini" style="color:var(--emerald)">0.72V</strong></span>
                   </div>
                 </div>
               </div>
@@ -1502,27 +1717,27 @@
                 <!-- Live Dual-Bank O2 Oscilloscope -->
                 <div class="card scope-card">
                   <div class="card-header">
-                    <span class="card-label">O2 Sensor Live Waveform (0.0 – 1.0V)</span>
+                    <span class="card-label">O2 LIVE WAVEFORM</span>
                     <div class="scope-legend">
                       <span class="leg-item"><span class="leg-swatch" style="background:var(--cyan)"></span>B1S1 <strong id="scopeS1">0.78V</strong></span>
                       <span class="leg-item"><span class="leg-swatch" style="background:var(--emerald)"></span>B1S2 <strong id="scopeS2">0.72V</strong></span>
                     </div>
                   </div>
                   <div class="scope-canvas-wrap">
-                    <canvas id="o2ScopeCanvas" width="932" height="252"></canvas>
+                    <canvas id="o2ScopeCanvas" width="896" height="264"></canvas>
                   </div>
                 </div>
 
-                <!-- Fuel Trim Panel -->
+                <!-- Fuel Trims Panel -->
                 <div class="card trims-card">
                   <div class="card-header">
-                    <span class="card-label">Fuel Trims · B1</span>
-                    <span class="status-tag tag-ok" id="trimStatusTag">IN SPEC</span>
+                    <span class="card-label">FUEL TRIMS</span>
+                    <span class="status-tag tag-ok" id="trimStatusTag">OK</span>
                   </div>
                   <div class="trim-block">
                     <div class="trim-head">
-                      <span style="color:var(--ink-secondary)">STFT (0x06)</span>
-                      <strong class="mono-num" id="stftVal">+1.6%</strong>
+                      <span class="trim-lbl">STFT B1</span>
+                      <strong class="trim-num" id="stftVal">+1.6%</strong>
                     </div>
                     <div class="trim-track">
                       <div class="trim-center-line"></div>
@@ -1531,19 +1746,18 @@
                   </div>
                   <div class="trim-block">
                     <div class="trim-head">
-                      <span style="color:var(--ink-secondary)">LTFT (0x07)</span>
-                      <strong class="mono-num" id="ltftVal">+2.3%</strong>
+                      <span class="trim-lbl">LTFT B1</span>
+                      <strong class="trim-num" id="ltftVal">+2.3%</strong>
                     </div>
                     <div class="trim-track">
                       <div class="trim-center-line"></div>
                       <div class="trim-fill" id="ltftBar" style="left:50%; width:6%;"></div>
                     </div>
-                    <div class="trim-scale"><span>-25% RICH</span><span>0%</span><span>+25% LEAN</span></div>
                   </div>
                 </div>
               </div>
 
-              <!-- 8-Cell Rotary-Selectable Live PID Grid -->
+              <!-- 6 Big Roomy PID Tiles (3×2 Grid) -->
               <div class="pid-grid" id="pidGrid"></div>
             </div>
           </div>
@@ -1553,14 +1767,13 @@
             <div class="view-codes" id="codesContainer"></div>
           </div>
 
-          <!-- VIEW 4: FREEZE FRAME & ADAPTER LINK -->
+          <!-- VIEW 4: FREEZE + CONNECT -->
           <div class="ct-body" data-view="3">
             <div class="view-freeze">
               <div class="card freeze-banner">
                 <div class="freeze-banner-left">
-                  <span class="card-label">Mode 02 Freeze Frame #01</span>
-                  <span class="freeze-trigger" id="ffTriggerBadge">TRIGGER: P0171</span>
-                  <span class="freeze-meta" id="ffSubText">ECU snapshot latched at MIL onset</span>
+                  <span class="card-label">FREEZE FRAME</span>
+                  <span class="freeze-trigger" id="ffTriggerBadge">P0171</span>
                 </div>
                 <span class="status-tag tag-warn" id="ffStatusTag">LEAN EVENT</span>
               </div>
@@ -1568,49 +1781,59 @@
               <div class="freeze-grid" id="freezeGrid"></div>
 
               <div class="card obd-link-bar">
-                <div>
-                  <div class="link-col-lbl">OBD-II Bluetooth Adapter</div>
-                  <div class="link-col-val">ELM327 v1.5 · SPP</div>
-                  <div class="link-col-sub">MAC 00:1D:A5:68:98:8B</div>
+                <div class="link-info-group">
+                  <div class="link-col">
+                    <span class="link-col-lbl">ADAPTER</span>
+                    <span class="link-col-val" id="linkAdapterName">ELM327 v1.5 · BLE</span>
+                    <span class="link-col-sub" id="linkAdapterMac">00:1D:A5:68:98:8B</span>
+                  </div>
+                  <div class="link-col">
+                    <span class="link-col-lbl">PROTOCOL</span>
+                    <span class="link-col-val">ISO 15765-4 CAN</span>
+                    <span class="link-col-sub">500k · 14 Hz</span>
+                  </div>
                 </div>
-                <div>
-                  <div class="link-col-lbl">Vehicle Bus Protocol</div>
-                  <div class="link-col-val">ISO 15765-4 CAN</div>
-                  <div class="link-col-sub">11-bit ID · 500 kbaud</div>
-                </div>
-                <div>
-                  <div class="link-col-lbl">Supported PIDs</div>
-                  <div class="link-col-val">42 Active</div>
-                  <div class="link-col-sub">Poll Rate: 14.2 Hz</div>
-                </div>
-                <div>
-                  <div class="link-col-lbl">On-Device Daemon</div>
-                  <div class="link-col-val" style="color:var(--emerald)">ws://127.0.0.1:8895</div>
-                  <div class="link-col-sub">BlueZ RFCOMM ch 1</div>
-                </div>
+                <button class="bt-scan-cta" onclick="openBtModal()">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M4.2 4.5L11.5 11.2L8 14.2V1.8L11.5 4.8L4.2 11.5" stroke="#05080d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>SCAN BLUETOOTH</span>
+                </button>
               </div>
             </div>
           </div>
 
-          <!-- BOTTOM PERSISTENT STATUS BAR (30px) -->
+          <!-- BOTTOM PERSISTENT STATUS BAR (34px — ONLY 2 crisp 13px items) -->
           <div class="ct-footer">
-            <span id="footerLink"><span style="color:var(--emerald)">●</span> BT RFCOMM · ELM327 v1.5 · ISO 15765-4</span>
-            <span class="footer-alert" id="footerAlert">▲ 2 TROUBLE CODES: P0171, P0420 — PRESS [3]</span>
-            <div class="footer-hints">
-              <span>↻ DIAL</span>
-              <span>⏎ SELECT</span>
-              <span>⎋ BACK</span>
-            </div>
+            <span class="footer-link" id="footerLink"><span style="color:var(--emerald)">●</span> BLE · ELM327 · CAN 500k</span>
+            <span class="footer-alert" id="footerAlert">▲ 2 CODES: P0171, P0420</span>
           </div>
 
           <!-- SAFE CLEAR DTC MODAL -->
           <div class="ct-modal-backdrop" id="clearModal">
             <div class="ct-modal">
-              <h3>Clear Diagnostic Trouble Codes (Mode 04)?</h3>
-              <p>This sends OBD-II Service 04 to erase stored/pending DTCs, reset the MIL (Check Engine Light), and clear Freeze Frame #01 & readiness monitors.</p>
+              <h3>Clear Trouble Codes?</h3>
+              <p>Erases stored and pending fault codes, turns off the Check Engine Light, and clears Freeze Frame data.</p>
               <div class="dtc-actions" style="border:none; padding-top:4px;">
-                <button class="action-btn btn-primary" onclick="closeClearModal()">Cancel [⎋]</button>
-                <button class="action-btn btn-danger" onclick="confirmClearDtcs()">Confirm Clear [⏎]</button>
+                <button class="action-btn btn-neutral" onclick="closeClearModal()">CANCEL</button>
+                <button class="action-btn btn-danger" onclick="confirmClearDtcs()">CLEAR CODES</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- BLUETOOTH DEVICES SCANNER MODAL -->
+          <div class="ct-modal-backdrop" id="btModal">
+            <div class="bt-modal" role="dialog" aria-label="Bluetooth Devices Scanner">
+              <div class="bt-modal-head">
+                <span class="bt-modal-title">Bluetooth Devices Scanner</span>
+                <span class="status-tag tag-cyan" id="btScanStatus">3 FOUND</span>
+              </div>
+              <div class="bt-device-list" id="btDeviceList"></div>
+              <div class="bt-modal-actions">
+                <button class="bt-act-btn btn-neutral" onclick="rescanBtDevices()">RESCAN</button>
+                <button class="bt-act-btn btn-primary" onclick="autoConnectBt()">AUTO</button>
+                <button class="bt-act-btn btn-solid-cyan" onclick="connectSelectedBt()">CONNECT</button>
+                <button class="bt-act-btn btn-neutral" onclick="closeBtModal()">CLOSE</button>
               </div>
             </div>
           </div>
@@ -1646,7 +1869,7 @@
    SVG TACHOMETER ARC MATH & LIVE TELEMETRY SIMULATION
    Strictly avoids layout thrash; updates stroke-dashoffset + textContent only.
    ============================================================================ */
-const CX = 210, CY = 174, R = 144;
+const CX = 221, CY = 180, R = 152;
 const START_DEG = -205;
 const SWEEP_DEG = 230;
 const MAX_RPM = 8000;
@@ -1678,8 +1901,8 @@ function initTachometer(root = document) {
   const a6 = START_DEG + (6000 / MAX_RPM) * SWEEP_DEG;
   const a68 = START_DEG + (6800 / MAX_RPM) * SWEEP_DEG;
   const a8 = START_DEG + SWEEP_DEG;
-  amber.setAttribute('d', arcPath(CX, CY, R + 16, a6, a68));
-  red.setAttribute('d', arcPath(CX, CY, R + 16, a68, a8));
+  amber.setAttribute('d', arcPath(CX, CY, R + 18, a6, a68));
+  red.setAttribute('d', arcPath(CX, CY, R + 18, a68, a8));
 
   activeArcLength = active.getTotalLength();
   active.style.strokeDasharray = `${activeArcLength}`;
@@ -1689,27 +1912,27 @@ function initTachometer(root = document) {
     const frac = i / 16;
     const deg = START_DEG + frac * SWEEP_DEG;
     const major = i % 2 === 0;
-    const inner = polar(CX, CY, major ? R - 16 : R - 11, deg);
-    const outer = polar(CX, CY, R + 10, deg);
+    const inner = polar(CX, CY, major ? R - 14 : R - 10, deg);
+    const outer = polar(CX, CY, R + 12, deg);
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     line.setAttribute('x1', inner.x.toFixed(1));
     line.setAttribute('y1', inner.y.toFixed(1));
     line.setAttribute('x2', outer.x.toFixed(1));
     line.setAttribute('y2', outer.y.toFixed(1));
     const rpmVal = (i / 2) * 1000;
-    line.setAttribute('stroke', rpmVal >= 6800 ? '#ef4444' : rpmVal >= 6000 ? '#f59e0b' : major ? '#4b5b73' : '#263244');
-    line.setAttribute('stroke-width', major ? '2' : '1.2');
+    line.setAttribute('stroke', rpmVal >= 6800 ? '#ef4444' : rpmVal >= 6000 ? '#f59e0b' : major ? '#64748b' : '#2a374c');
+    line.setAttribute('stroke-width', major ? '2.4' : '1.4');
     ticksG.appendChild(line);
 
     if (major) {
-      const lp = polar(CX, CY, R - 25, deg);
+      const lp = polar(CX, CY, R - 27, deg);
       const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
       txt.setAttribute('x', lp.x.toFixed(1));
-      txt.setAttribute('y', (lp.y + 4).toFixed(1));
+      txt.setAttribute('y', (lp.y + 5.5).toFixed(1));
       txt.setAttribute('text-anchor', 'middle');
-      txt.setAttribute('fill', rpmVal >= 6800 ? '#f87171' : rpmVal >= 6000 ? '#fbbf24' : '#7c8ca3');
+      txt.setAttribute('fill', rpmVal >= 6800 ? '#f87171' : rpmVal >= 6000 ? '#fbbf24' : '#94a3b8');
       txt.setAttribute('font-family', 'SF Mono, Menlo, monospace');
-      txt.setAttribute('font-size', '12');
+      txt.setAttribute('font-size', '16');
       txt.setAttribute('font-weight', '700');
       txt.textContent = String(i / 2);
       ticksG.appendChild(txt);
@@ -1721,35 +1944,39 @@ function initTachometer(root = document) {
 const DTC_DB = [
   {
     code: 'P0171',
+    shortStatus: 'STORED',
     status: 'STORED · MIL',
     cls: 'stored',
-    system: 'POWERTRAIN · FUEL & AIR',
     title: 'System Too Lean (Bank 1)',
-    desc: 'ECU detected excess oxygen in Bank 1 exhaust stream. Combined short-term and long-term fuel trim exceeded +25% lean correction limit under closed-loop cruise.',
-    causes: ['Intake vacuum leak', 'Dirty / failing MAF', 'Weak fuel pump', 'Upstream O2 B1S1'],
+    desc: 'Excess oxygen detected in Bank 1 exhaust stream. Combined fuel trim exceeded +25% lean limit under cruise load.',
+    causes: ['Vacuum leak', 'Dirty MAF sensor', 'Weak fuel pump'],
     hasFreeze: true,
   },
   {
     code: 'P0420',
+    shortStatus: 'PENDING',
     status: 'PENDING',
     cls: 'pending',
-    system: 'EMISSIONS · CATALYST',
-    title: 'Catalyst System Efficiency Below Threshold (B1)',
-    desc: 'Downstream O2 Sensor (B1S2) oscillation began mirroring upstream B1S1 waveform, indicating reduced oxygen storage capacity in Bank 1 catalytic converter.',
-    causes: ['Aged catalytic converter', 'Exhaust manifold leak', 'Rich/lean misfire damage', 'Lazy B1S2 O2 sensor'],
+    title: 'Catalyst Efficiency Below Threshold',
+    desc: 'Downstream O2 sensor (B1S2) waveform is mirroring upstream B1S1, signaling reduced Bank 1 catalyst storage.',
+    causes: ['Aged catalyst', 'Exhaust leak', 'Lazy B1S2 O2'],
     hasFreeze: false,
   },
 ];
 
 const FREEZE_DATA = [
-  { label: 'Engine RPM', pid: '0x0C', val: '2,150', unit: 'RPM', note: 'Steady cruise', anomaly: false },
-  { label: 'Vehicle Speed', pid: '0x0D', val: '38', unit: 'MPH', note: '61 km/h', anomaly: false },
-  { label: 'Coolant Temp', pid: '0x05', val: '89', unit: '°C', note: '192°F · Warm', anomaly: false },
-  { label: 'Calc Load', pid: '0x04', val: '42.0', unit: '%', note: 'Moderate load', anomaly: false },
-  { label: 'STFT Bank 1', pid: '0x06', val: '+18.8', unit: '%', note: '▲ LEAN SPIKE', anomaly: true },
-  { label: 'LTFT Bank 1', pid: '0x07', val: '+14.1', unit: '%', note: '▲ HIGH OFFSET', anomaly: true },
-  { label: 'MAF Airflow', pid: '0x10', val: '14.6', unit: 'g/s', note: 'Below expected', anomaly: false },
-  { label: 'Fuel System', pid: '0x03', val: 'CL', unit: '', note: 'Closed Loop O2', anomaly: false },
+  { label: 'RPM', val: '2,150', unit: 'RPM', anomaly: false },
+  { label: 'SPEED', val: '38', unit: 'MPH', anomaly: false },
+  { label: 'COOLANT', val: '192', unit: '°F', anomaly: false },
+  { label: 'LOAD', val: '42.0', unit: '%', anomaly: false },
+  { label: 'STFT B1', val: '+18.8', unit: '%', anomaly: true, badge: '▲ LEAN' },
+  { label: 'LTFT B1', val: '+14.1', unit: '%', anomaly: true, badge: '▲ HIGH' },
+];
+
+const BT_DEVICES = [
+  { name: 'Veepeak OBDCheck BLE+', short: 'ELM327', mac: '00:1D:A5:68:98:8B', rssi: -54, bars: 4 },
+  { name: 'IOS-Vlink BLE', short: 'IOS-Vlink', mac: '8C:DE:52:41:7A:09', rssi: -68, bars: 3 },
+  { name: 'OBDII-4.0', short: 'OBDII-4.0', mac: '66:1E:11:9A:2C:44', rssi: -79, bars: 2 },
 ];
 
 const state = {
@@ -1759,6 +1986,9 @@ const state = {
   night: false,
   selectedDtc: 0,
   focusedPid: 0,
+  selectedBt: 0,
+  connectedBt: 0,
+  btScanning: false,
   dialAngle: 0,
   t: 0,
   dtcs: [...DTC_DB],
@@ -1776,7 +2006,6 @@ const state = {
   iat: 28,
   timing: 18.5,
   map: 46,
-  baro: 101,
   o2Hist1: [],
   o2Hist2: [],
 };
@@ -1791,24 +2020,28 @@ function renderPidGrid(root = document) {
   const grid = root.querySelector('#pidGrid');
   if (!grid) return;
   const pids = [
-    { name: 'MAF Airflow', hex: '0x10', val: state.maf.toFixed(1), unit: 'g/s' },
-    { name: 'Intake Temp', hex: '0x0F', val: String(Math.round(state.iat)), unit: '°C' },
-    { name: 'Timing Adv', hex: '0x0E', val: '+' + state.timing.toFixed(1), unit: '°' },
-    { name: 'Manifold MAP', hex: '0x0B', val: String(Math.round(state.map)), unit: 'kPa' },
-    { name: 'Throttle Pos', hex: '0x11', val: state.throttle.toFixed(1), unit: '%' },
-    { name: 'Engine Load', hex: '0x04', val: state.load.toFixed(1), unit: '%' },
-    { name: 'Vehicle Speed', hex: '0x0D', val: String(Math.round(state.speed)), unit: 'MPH' },
-    { name: 'Baro Press', hex: '0x33', val: String(state.baro), unit: 'kPa' },
+    { name: 'MAF', val: (state.maf * 0.13227736).toFixed(2), unit: 'lb/min' },
+    { name: 'INTAKE', val: String(Math.round((state.iat * 9) / 5 + 32)), unit: '°F' },
+    { name: 'TIMING', val: (state.timing >= 0 ? '+' : '') + state.timing.toFixed(1), unit: '°', deg: true },
+    { name: 'MAP', val: (state.map * 0.1450377).toFixed(1), unit: 'psi' },
+    { name: 'THROTTLE', val: state.throttle.toFixed(1), unit: '%' },
+    { name: 'LOAD', val: state.load.toFixed(1), unit: '%' },
   ];
   grid.innerHTML = pids.map((p, idx) => `
     <div class="pid-tile ${idx === state.focusedPid ? 'focused' : ''}" onclick="focusPid(${idx})">
-      <div class="pid-tile-top">
-        <span class="pid-name">${p.name}</span>
-        <span class="pid-hex">${p.hex}</span>
-      </div>
-      <div class="pid-val">${p.val}<span class="pid-unit">${p.unit}</span></div>
+      <span class="pid-name">${p.name}</span>
+      <div class="pid-val">${p.val}<span class="${p.deg ? 'pid-unit-deg' : 'pid-unit'}">${p.unit}</span></div>
     </div>
   `).join('');
+}
+
+function rescanDtcs() {
+  const btn = document.querySelector('#mainScreen .btn-rescan');
+  if (!btn) return;
+  btn.textContent = 'SCANNING...';
+  setTimeout(() => {
+    renderCodes(document.getElementById('mainScreen'));
+  }, 450);
 }
 
 function renderCodes(root = document) {
@@ -1818,11 +2051,14 @@ function renderCodes(root = document) {
     wrap.innerHTML = `
       <div class="card healthy-empty">
         <div class="healthy-icon">✓</div>
-        <div style="font-size:22px; font-weight:700;">No Trouble Codes Stored</div>
-        <div style="font-size:13px; color:var(--ink-secondary); max-width:440px;">
-          OBD-II Modes 03 (Stored), 07 (Pending), and 0A (Permanent) returned zero faults. MIL indicator is OFF and readiness monitors are complete.
+        <div class="healthy-title">No Fault Codes Stored</div>
+        <div class="healthy-copy">
+          Zero active, pending, or permanent trouble codes detected. Check Engine Light is OFF and vehicle readiness is nominal.
         </div>
-        <span class="status-tag tag-ok" style="margin-top:6px;">ALL SYSTEMS NOMINAL</span>
+        <div style="display:flex; align-items:center; gap:12px; margin-top:6px;">
+          <span class="status-tag tag-ok">ALL SYSTEMS OK</span>
+          <button class="btn-rescan" onclick="rescanDtcs()">RESCAN</button>
+        </div>
       </div>`;
     return;
   }
@@ -1831,7 +2067,7 @@ function renderCodes(root = document) {
   wrap.innerHTML = `
     <div class="card dtc-list-card">
       <div class="card-header">
-        <span class="card-label">Detected DTCs (${state.dtcs.length})</span>
+        <span class="card-label">CODES (${state.dtcs.length})</span>
         <span class="status-tag tag-crit">MIL ON</span>
       </div>
       <div class="dtc-items">
@@ -1839,37 +2075,33 @@ function renderCodes(root = document) {
           <div class="dtc-item ${d.cls} ${i === state.selectedDtc ? 'selected' : ''}" onclick="selectDtc(${i})">
             <div class="dtc-item-top">
               <span class="dtc-code">${d.code}</span>
-              <span class="status-tag ${d.cls === 'pending' ? 'tag-warn' : 'tag-crit'}">${d.status}</span>
+              <span class="status-tag ${d.cls === 'pending' ? 'tag-warn' : 'tag-crit'}">${d.shortStatus}</span>
             </div>
             <div class="dtc-short">${d.title}</div>
           </div>
         `).join('')}
-      </div>
-      <div class="dtc-list-foot">
-        <span>MODE 03 / 07 / 0A</span>
-        <span>↻ DIAL TO SCROLL</span>
       </div>
     </div>
 
     <div class="card dtc-detail-card">
       <div>
         <div class="dtc-hero-row">
-          <div class="dtc-hero-code">${sel.code}</div>
-          <div class="dtc-badges">
-            <span class="status-tag tag-cyan">${sel.system}</span>
+          <div class="dtc-hero-left">
+            <div class="dtc-hero-code">${sel.code}</div>
             <span class="status-tag ${sel.cls === 'pending' ? 'tag-warn' : 'tag-crit'}">${sel.status}</span>
           </div>
+          <button class="btn-rescan" onclick="rescanDtcs()">RESCAN</button>
         </div>
         <div class="dtc-title">${sel.title}</div>
         <div class="dtc-desc">${sel.desc}</div>
-        <div class="dtc-causes-lbl">Common Diagnostic Checks</div>
+        <div class="dtc-causes-lbl">DIAGNOSTIC CHECKS</div>
         <div class="cause-chips">
-          ${sel.causes.map(c => `<span class="cause-chip">${c}</span>`).join('')}
+          ${sel.causes.slice(0, 3).map(c => `<span class="cause-chip">${c}</span>`).join('')}
         </div>
       </div>
       <div class="dtc-actions">
-        <button class="action-btn btn-primary" onclick="switchView(3)">View Freeze Frame [4]</button>
-        <button class="action-btn btn-danger" onclick="openClearModal()">Clear DTCs [Mode 04]</button>
+        <button class="action-btn btn-primary" onclick="switchView(3)">FREEZE FRAME</button>
+        <button class="action-btn btn-danger" onclick="openClearModal()">CLEAR CODES</button>
       </div>
     </div>
   `;
@@ -1882,23 +2114,69 @@ function renderFreeze(root = document) {
   const badge = root.querySelector('#ffTriggerBadge');
   const tag = root.querySelector('#ffStatusTag');
   if (badge) {
-    badge.textContent = hasFault ? `TRIGGER: ${state.dtcs[0].code}` : 'NO FREEZE DATA';
+    badge.textContent = hasFault ? state.dtcs[0].code : 'NONE';
     badge.style.opacity = hasFault ? '1' : '0.45';
   }
   if (tag) {
-    tag.textContent = hasFault ? 'LEAN EVENT' : 'EMPTY';
+    tag.textContent = hasFault ? 'LEAN EVENT' : 'NO DATA';
     tag.className = `status-tag ${hasFault ? 'tag-warn' : 'tag-ok'}`;
   }
   grid.innerHTML = FREEZE_DATA.map(f => `
     <div class="ff-cell ${hasFault && f.anomaly ? 'anomaly' : ''}">
-      <div class="pid-tile-top">
+      <div class="ff-top">
         <span class="pid-name">${f.label}</span>
-        <span class="pid-hex">${f.pid}</span>
+        ${hasFault && f.anomaly ? `<span class="ff-anom-badge">${f.badge}</span>` : ''}
       </div>
       <div class="ff-val">${hasFault ? f.val : '—'}<span class="pid-unit">${hasFault ? f.unit : ''}</span></div>
-      <div class="ff-note">${hasFault ? f.note : 'No fault captured'}</div>
     </div>
   `).join('');
+  syncConnectedAdapterUI(root);
+}
+
+function renderBtDevices(root = document) {
+  const list = root.querySelector('#btDeviceList');
+  if (!list) return;
+  const statusEl = root.querySelector('#btScanStatus');
+  if (statusEl) {
+    statusEl.textContent = state.btScanning ? 'SCANNING...' : `${BT_DEVICES.length} FOUND`;
+    statusEl.className = `status-tag ${state.btScanning ? 'tag-warn' : 'tag-cyan'}`;
+  }
+  list.innerHTML = BT_DEVICES.map((d, idx) => {
+    const barsHtml = [8, 12, 16, 20].map((h, bi) => {
+      const lit = bi < d.bars;
+      const cls = lit ? (d.bars <= 2 ? 'warn' : 'on') : '';
+      return `<span class="sig-bar ${cls}" style="height:${h}px"></span>`;
+    }).join('');
+    const isLinked = idx === state.connectedBt;
+    return `
+      <div class="bt-device-row ${idx === state.selectedBt ? 'selected' : ''}" onclick="selectBtDevice(${idx})">
+        <div class="bt-dev-info">
+          <div class="bt-dev-name-line">
+            <span class="bt-dev-name">${d.name}</span>
+            ${isLinked ? '<span class="status-tag tag-ok">LINKED</span>' : ''}
+          </div>
+          <div class="bt-dev-meta">
+            <span>${d.mac}</span>
+            <span class="bt-ble-pill">BLE</span>
+          </div>
+        </div>
+        <div class="bt-sig-wrap">
+          <span class="bt-rssi">${d.rssi} dBm</span>
+          <div class="sig-bars" aria-label="Signal strength ${d.bars} of 4">${barsHtml}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function syncConnectedAdapterUI(root = document) {
+  const dev = BT_DEVICES[state.connectedBt] || BT_DEVICES[0];
+  const nameEl = root.querySelector('#linkAdapterName');
+  const macEl = root.querySelector('#linkAdapterMac');
+  const footEl = root.querySelector('#footerLink');
+  if (nameEl) nameEl.textContent = state.connectedBt === 0 ? 'ELM327 v1.5 · BLE' : dev.name;
+  if (macEl) macEl.textContent = dev.mac;
+  if (footEl) footEl.innerHTML = `<span style="color:var(--emerald)">●</span> BLE · ${dev.short} · CAN 500k`;
 }
 
 function drawO2Scope(canvas) {
@@ -1909,44 +2187,47 @@ function drawO2Scope(canvas) {
   ctx.setTransform(2, 0, 0, 2, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  const gutter = 66;
-  ctx.strokeStyle = '#182233';
+  const gutter = 48;
+  const padV = 12;
+  const plotH = h - padV * 2;
+  ctx.strokeStyle = '#192436';
   ctx.lineWidth = 1;
   [0.2, 0.8].forEach(v => {
-    const y = h - v * (h - 16) - 8;
-    ctx.beginPath(); ctx.moveTo(gutter, y); ctx.lineTo(w - 4, y); ctx.stroke();
+    const y = h - padV - v * plotH;
+    ctx.beginPath(); ctx.moveTo(gutter, y); ctx.lineTo(w - 6, y); ctx.stroke();
   });
   ctx.save();
-  ctx.strokeStyle = '#334155';
-  ctx.setLineDash([4, 4]);
-  const yStoich = h - 0.45 * (h - 16) - 8;
-  ctx.beginPath(); ctx.moveTo(gutter, yStoich); ctx.lineTo(w - 4, yStoich); ctx.stroke();
+  ctx.strokeStyle = '#3b4c66';
+  ctx.setLineDash([5, 4]);
+  const yStoich = h - padV - 0.45 * plotH;
+  ctx.beginPath(); ctx.moveTo(gutter, yStoich); ctx.lineTo(w - 6, yStoich); ctx.stroke();
   ctx.restore();
 
-  // Left axis divider & labels
-  ctx.strokeStyle = '#1b2638';
-  ctx.beginPath(); ctx.moveTo(gutter - 4, 4); ctx.lineTo(gutter - 4, h - 4); ctx.stroke();
-  ctx.fillStyle = '#64748b';
-  ctx.font = '600 9.5px SF Mono, Menlo, monospace';
-  ctx.fillText('1.0V RICH', 6, 14);
-  ctx.fillText('0.45 λ=1', 6, yStoich + 3);
-  ctx.fillText('0.0V LEAN', 6, h - 6);
+  // Left axis divider & clean 12px bold labels
+  ctx.strokeStyle = '#223047';
+  ctx.beginPath(); ctx.moveTo(gutter - 5, 4); ctx.lineTo(gutter - 5, h - 4); ctx.stroke();
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 12px SF Mono, Menlo, monospace';
+  ctx.fillText('1.0V', 6, 17);
+  ctx.fillText('0.45', 6, yStoich + 4);
+  ctx.fillText('0.0V', 6, h - 7);
 
   const plotLine = (arr, color, width) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     ctx.beginPath();
     arr.forEach((v, i) => {
       const x = gutter + (i / (arr.length - 1)) * (w - gutter - 8);
-      const y = h - Math.max(0, Math.min(1, v)) * (h - 16) - 8;
+      const y = h - padV - Math.max(0, Math.min(1, v)) * plotH;
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
   };
 
-  plotLine(state.o2Hist2, '#10b981', 1.9);
-  plotLine(state.o2Hist1, state.night ? '#e06c3a' : '#00d8ff', 2.3);
+  plotLine(state.o2Hist2, '#10b981', 2.5);
+  plotLine(state.o2Hist1, state.night ? '#e06c3a' : '#00d8ff', 3.0);
   ctx.restore();
 }
 
@@ -1973,39 +2254,36 @@ function updateDOM(root = document) {
     rpmEl.className = 'rpm-value' + (state.rpm >= 6800 ? ' redline' : state.rpm >= 6000 ? ' shift' : '');
   }
   if (rpmTag) {
-    if (state.rpm >= 6800) { rpmTag.textContent = 'REDLINE'; rpmTag.className = 'status-tag tag-crit'; }
-    else if (state.rpm >= 6000) { rpmTag.textContent = 'SHIFT WARN'; rpmTag.className = 'status-tag tag-warn'; }
-    else { rpmTag.textContent = 'CLOSED LOOP'; rpmTag.className = 'status-tag tag-cyan'; }
+    if (state.rpm >= 6800) { rpmTag.textContent = 'REDLINE'; rpmTag.className = 'status-tag tag-crit tach-corner-right'; }
+    else if (state.rpm >= 6000) { rpmTag.textContent = 'SHIFT WARN'; rpmTag.className = 'status-tag tag-warn tach-corner-right'; }
+    else { rpmTag.textContent = 'CLOSED LOOP'; rpmTag.className = 'status-tag tag-cyan tach-corner-right'; }
   }
 
   const setText = (sel, txt) => { const el = root.querySelector(sel); if (el) el.textContent = txt; };
   setText('#speedReadout', String(Math.round(state.speed)));
   setText('#loadReadout', String(Math.round(state.load)));
-  setText('#iatReadout', String(Math.round(state.iat)));
-  setText('#throttlePctText', `${state.throttle.toFixed(1)}% · λ ${(1 - state.stft / 200).toFixed(2)}`);
-  const tBar = root.querySelector('#throttleBar');
-  if (tBar) tBar.style.width = `${Math.min(100, state.throttle).toFixed(1)}%`;
 
-  setText('#coolantVal', String(Math.round(state.coolant)));
-  setText('#coolantF', `${Math.round(state.coolant * 9 / 5 + 32)} °F`);
+  const coolantF = (state.coolant * 9) / 5 + 32;
+  const coolantFRound = Math.round(coolantF);
+  setText('#coolantVal', String(coolantFRound));
   const cPip = root.querySelector('#coolantPip');
-  if (cPip) cPip.style.left = `${Math.max(2, Math.min(98, ((state.coolant - 40) / 80) * 100)).toFixed(1)}%`;
+  if (cPip) cPip.style.left = `${Math.max(3, Math.min(97, ((coolantF - 104) / (248 - 104)) * 100)).toFixed(1)}%`;
   const cTag = root.querySelector('#coolantTag');
   const cVal = root.querySelector('#coolantVal');
   if (cTag && cVal) {
-    if (state.coolant >= 106) { cTag.textContent = 'OVERHEAT'; cTag.className = 'status-tag tag-crit'; cVal.style.color = '#ef4444'; }
-    else if (state.coolant < 70) { cTag.textContent = 'WARMUP'; cTag.className = 'status-tag tag-cyan'; cVal.style.color = '#f8fafc'; }
-    else { cTag.textContent = 'OPERATING'; cTag.className = 'status-tag tag-ok'; cVal.style.color = '#f8fafc'; }
+    if (coolantFRound >= 223) { cTag.textContent = 'HOT'; cTag.className = 'status-tag tag-crit'; cVal.style.color = '#ef4444'; }
+    else if (coolantFRound < 158) { cTag.textContent = 'WARMUP'; cTag.className = 'status-tag tag-cyan'; cVal.style.color = '#f8fafc'; }
+    else { cTag.textContent = 'OK'; cTag.className = 'status-tag tag-ok'; cVal.style.color = '#f8fafc'; }
   }
 
   setText('#voltVal', state.voltage.toFixed(1));
   const vPip = root.querySelector('#voltPip');
-  if (vPip) vPip.style.left = `${Math.max(2, Math.min(98, ((state.voltage - 11.0) / 4.5) * 100)).toFixed(1)}%`;
+  if (vPip) vPip.style.left = `${Math.max(3, Math.min(97, ((state.voltage - 11.0) / 4.5) * 100)).toFixed(1)}%`;
   const vTag = root.querySelector('#voltTag');
   const vVal = root.querySelector('#voltVal');
   if (vTag && vVal) {
-    if (state.voltage < 12.2) { vTag.textContent = 'LOW BATT'; vTag.className = 'status-tag tag-crit'; vVal.style.color = '#ef4444'; }
-    else if (state.voltage > 14.9) { vTag.textContent = 'OVERCHG'; vTag.className = 'status-tag tag-warn'; vVal.style.color = '#f59e0b'; }
+    if (state.voltage < 12.2) { vTag.textContent = 'LOW'; vTag.className = 'status-tag tag-crit'; vVal.style.color = '#ef4444'; }
+    else if (state.voltage > 14.9) { vTag.textContent = 'HIGH'; vTag.className = 'status-tag tag-warn'; vVal.style.color = '#f59e0b'; }
     else { vTag.textContent = 'ALT OK'; vTag.className = 'status-tag tag-ok'; vVal.style.color = '#f8fafc'; }
   }
 
@@ -2015,15 +2293,13 @@ function updateDOM(root = document) {
   const sSign = stftNorm >= 0 ? '+' : '';
   const lSign = ltftNorm >= 0 ? '+' : '';
   setText('#o2TrimTag', `STFT ${sSign}${stftNorm.toFixed(1)}%`);
-  setText('#ltftMini', `${lSign}${ltftNorm.toFixed(1)}%`);
-  setText('#b1s2Mini', `${state.o2s2.toFixed(2)}V`);
   setText('#scopeS1', `${state.o2s1.toFixed(2)}V`);
   setText('#scopeS2', `${state.o2s2.toFixed(2)}V`);
 
   const mini = root.querySelector('#miniO2Line');
   if (mini) {
     const slice = state.o2Hist1.slice(-36);
-    const pts = slice.map((v, i) => `${((i / (slice.length - 1)) * 138 + 2).toFixed(1)},${(40 - v * 34).toFixed(1)}`).join(' ');
+    const pts = slice.map((v, i) => `${((i / (slice.length - 1)) * 144 + 3).toFixed(1)},${(46 - v * 40).toFixed(1)}`).join(' ');
     mini.setAttribute('points', pts);
     mini.setAttribute('stroke', state.night ? '#e06c3a' : '#00d8ff');
   }
@@ -2044,7 +2320,7 @@ function updateDOM(root = document) {
   const trimTag = root.querySelector('#trimStatusTag');
   if (trimTag) {
     const high = Math.abs(state.stft) > 10 || Math.abs(state.ltft) > 10;
-    trimTag.textContent = high ? 'LEAN DRIFT' : 'IN SPEC';
+    trimTag.textContent = high ? 'LEAN' : 'OK';
     trimTag.className = `status-tag ${high ? 'tag-warn' : 'tag-ok'}`;
   }
 
@@ -2054,16 +2330,17 @@ function updateDOM(root = document) {
     if (state.dtcs.length > 0) {
       pill.textContent = String(state.dtcs.length);
       pill.className = 'dtc-pill alert-pulse';
-      fAlert.textContent = `▲ ${state.dtcs.length} TROUBLE CODE${state.dtcs.length > 1 ? 'S' : ''}: ${state.dtcs.map(d => d.code).join(', ')} — PRESS [3]`;
+      fAlert.textContent = `▲ ${state.dtcs.length} CODE${state.dtcs.length > 1 ? 'S' : ''}: ${state.dtcs.map(d => d.code).join(', ')}`;
       fAlert.className = 'footer-alert';
     } else {
       pill.textContent = '0';
       pill.className = 'dtc-pill ok';
-      fAlert.textContent = '✓ NO ACTIVE FAULT CODES · MIL OFF';
+      fAlert.textContent = '✓ NO FAULT CODES';
       fAlert.className = 'footer-alert ok';
     }
   }
 
+  syncConnectedAdapterUI(root);
   renderPidGrid(root);
   drawO2Scope(root.querySelector('#o2ScopeCanvas'));
 }
@@ -2086,15 +2363,65 @@ function focusPid(i) {
   renderPidGrid(document.getElementById('mainScreen'));
 }
 
+function openBtModal() {
+  if (document.body.classList.contains('sheet-mode')) setLayoutMode('single');
+  closeClearModal();
+  renderBtDevices(document.getElementById('mainScreen'));
+  document.getElementById('btModal').classList.add('open');
+  document.getElementById('btnBtModal').classList.add('active');
+}
+function closeBtModal() {
+  document.getElementById('btModal').classList.remove('open');
+  document.getElementById('btnBtModal').classList.remove('active');
+}
+function toggleBtModal() {
+  const modal = document.getElementById('btModal');
+  if (modal.classList.contains('open')) closeBtModal();
+  else openBtModal();
+}
+function selectBtDevice(idx) {
+  state.selectedBt = idx;
+  renderBtDevices(document.getElementById('mainScreen'));
+}
+function rescanBtDevices() {
+  state.btScanning = true;
+  renderBtDevices(document.getElementById('mainScreen'));
+  setTimeout(() => {
+    state.btScanning = false;
+    BT_DEVICES[0].rssi = -54 + Math.round((Math.random() - 0.5) * 4);
+    BT_DEVICES[1].rssi = -68 + Math.round((Math.random() - 0.5) * 4);
+    BT_DEVICES[2].rssi = -79 + Math.round((Math.random() - 0.5) * 4);
+    renderBtDevices(document.getElementById('mainScreen'));
+  }, 550);
+}
+function autoConnectBt() {
+  let best = 0;
+  BT_DEVICES.forEach((d, i) => { if (d.rssi > BT_DEVICES[best].rssi) best = i; });
+  state.selectedBt = best;
+  connectSelectedBt();
+}
+function connectSelectedBt() {
+  state.connectedBt = state.selectedBt;
+  syncConnectedAdapterUI(document.getElementById('mainScreen'));
+  renderBtDevices(document.getElementById('mainScreen'));
+  closeBtModal();
+}
+
 function rotateDial(dir) {
   state.dialAngle += dir * 24;
   const dot = document.getElementById('hwDialDot');
   if (dot) dot.style.transform = `translateX(-50%) rotate(${state.dialAngle}deg)`;
+  const btModal = document.getElementById('btModal');
+  if (btModal && btModal.classList.contains('open')) {
+    state.selectedBt = (state.selectedBt + dir + BT_DEVICES.length) % BT_DEVICES.length;
+    renderBtDevices(document.getElementById('mainScreen'));
+    return;
+  }
   if (state.view === 2 && state.dtcs.length > 0) {
     state.selectedDtc = (state.selectedDtc + dir + state.dtcs.length) % state.dtcs.length;
     renderCodes(document.getElementById('mainScreen'));
   } else if (state.view === 1) {
-    state.focusedPid = (state.focusedPid + dir + 8) % 8;
+    state.focusedPid = (state.focusedPid + dir + 6) % 6;
     renderPidGrid(document.getElementById('mainScreen'));
   } else {
     switchView((state.view + dir + 4) % 4);
@@ -2102,18 +2429,23 @@ function rotateDial(dir) {
 }
 
 function dialClick() {
+  const btModal = document.getElementById('btModal');
+  if (btModal && btModal.classList.contains('open')) { connectSelectedBt(); return; }
   const modal = document.getElementById('clearModal');
   if (modal.classList.contains('open')) { confirmClearDtcs(); return; }
   if (state.view === 2 && state.dtcs.length > 0) switchView(3);
+  else if (state.view === 3) openBtModal();
 }
 
 function pressBack() {
+  const btModal = document.getElementById('btModal');
+  if (btModal && btModal.classList.contains('open')) { closeBtModal(); return; }
   const modal = document.getElementById('clearModal');
   if (modal.classList.contains('open')) { closeClearModal(); return; }
   if (state.view !== 0) switchView(0);
 }
 
-function openClearModal() { document.getElementById('clearModal').classList.add('open'); }
+function openClearModal() { closeBtModal(); document.getElementById('clearModal').classList.add('open'); }
 function closeClearModal() { document.getElementById('clearModal').classList.remove('open'); }
 function confirmClearDtcs() {
   closeClearModal();
@@ -2125,6 +2457,7 @@ function toggleNight() {
   document.getElementById('mainScreen').classList.toggle('night-mode', state.night);
   document.getElementById('btnNight').classList.toggle('active', state.night);
   updateDOM(document.getElementById('mainScreen'));
+  if (document.body.classList.contains('sheet-mode')) buildSheet();
 }
 
 function toggleSim() {
@@ -2165,16 +2498,20 @@ function setLayoutMode(mode) {
   document.body.classList.toggle('sheet-mode', isSheet);
   document.getElementById('btnModeSingle').classList.toggle('active', !isSheet);
   document.getElementById('btnModeSheet').classList.toggle('active', isSheet);
-  if (isSheet) buildSheet();
+  if (isSheet) {
+    closeBtModal();
+    closeClearModal();
+    buildSheet();
+  }
 }
 
 function buildSheet() {
   const stage = document.getElementById('sheetStage');
   const labels = [
-    'View [1] — Live Telemetry Cockpit (800×480)',
-    'View [2] — Live PID Matrix & Dual-Bank O2 Oscilloscope (800×480)',
-    'View [3] — Diagnostic Trouble Codes · Modes 03/07/0A (800×480)',
-    'View [4] — Mode 02 Freeze Frame Snapshot & OBD-II Link (800×480)',
+    'View [1] — Cockpit · High-Visibility Tachometer & Core Telemetry (800×480)',
+    'View [2] — Sensors · Live O2 Waveform, Fuel Trims & 3×2 PID Grid (800×480)',
+    'View [3] — Codes · High-Legibility DTC List & Mechanic Inspector (800×480)',
+    'View [4] — Freeze + Connect · Fault Snapshot & BLE Adapter Link (800×480)',
   ];
   stage.innerHTML = '';
   const src = document.getElementById('mainScreen');
@@ -2186,6 +2523,7 @@ function buildSheet() {
     frame.className = 'sheet-frame';
     const clone = src.cloneNode(true);
     clone.removeAttribute('id');
+    clone.querySelectorAll('.ct-modal-backdrop').forEach(m => m.classList.remove('open'));
     clone.querySelectorAll('.ct-tab').forEach((t, i) => t.classList.toggle('active', i === idx));
     clone.querySelectorAll('.ct-body').forEach((b, i) => b.classList.toggle('active', i === idx));
     frame.appendChild(clone);
@@ -2257,11 +2595,15 @@ const mainScreen = document.getElementById('mainScreen');
 initTachometer(mainScreen);
 renderCodes(mainScreen);
 renderFreeze(mainScreen);
+renderBtDevices(mainScreen);
 updateDOM(mainScreen);
 
 const params = new URLSearchParams(window.location.search);
+if (params.get('scenario')) setScenario(params.get('scenario'));
+if (params.get('night') === '1') toggleNight();
 if (params.get('mode') === 'sheet') setLayoutMode('sheet');
 if (params.get('view') !== null) switchView(Number(params.get('view')));
+if (params.get('modal') === 'bt') openBtModal();
 if (params.get('sim') === '0') toggleSim();
 
 setInterval(stepSimulation, 75);

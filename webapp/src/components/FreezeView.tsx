@@ -3,7 +3,7 @@ import type {
   FreezeFrame,
   FreezeFrameEntry,
 } from '../types/obd';
-import { connectionStatusLabel, transportLabel } from '../utils/format';
+import { connectionStatusLabel, transportShortLabel } from '../utils/format';
 
 interface FreezeViewProps {
   daemonConnected: boolean;
@@ -14,15 +14,26 @@ interface FreezeViewProps {
 }
 
 const EMPTY_SLOTS: readonly FreezeFrameEntry[] = [
-  { label: 'Engine RPM', pidHex: '0x0C', value: '—', unit: '', note: 'No fault captured', anomaly: false },
-  { label: 'Vehicle Speed', pidHex: '0x0D', value: '—', unit: '', note: 'No fault captured', anomaly: false },
-  { label: 'Coolant Temp', pidHex: '0x05', value: '—', unit: '', note: 'No fault captured', anomaly: false },
-  { label: 'Calc Load', pidHex: '0x04', value: '—', unit: '', note: 'No fault captured', anomaly: false },
-  { label: 'STFT Bank 1', pidHex: '0x06', value: '—', unit: '', note: 'No fault captured', anomaly: false },
-  { label: 'LTFT Bank 1', pidHex: '0x07', value: '—', unit: '', note: 'No fault captured', anomaly: false },
-  { label: 'MAF Airflow', pidHex: '0x10', value: '—', unit: '', note: 'No fault captured', anomaly: false },
-  { label: 'Fuel System', pidHex: '0x03', value: '—', unit: '', note: 'No fault captured', anomaly: false },
+  { label: 'RPM', pidHex: '020C00', value: '—', unit: 'RPM', note: '', anomaly: false },
+  { label: 'SPEED', pidHex: '020D00', value: '—', unit: 'MPH', note: '', anomaly: false },
+  { label: 'COOLANT', pidHex: '020500', value: '—', unit: '°F', note: '', anomaly: false },
+  { label: 'LOAD', pidHex: '020400', value: '—', unit: '%', note: '', anomaly: false },
+  { label: 'STFT B1', pidHex: '020600', value: '—', unit: '%', note: '', anomaly: false },
+  { label: 'LTFT B1', pidHex: '020700', value: '—', unit: '%', note: '', anomaly: false },
 ];
+
+function formatFreezeUnit(unit: string): string {
+  if (!unit) return '';
+  if (unit === 'rpm') return 'RPM';
+  if (unit === 'mph') return 'MPH';
+  return unit;
+}
+
+function formatAnomalyBadge(note: string): string {
+  const trimmed = note.trim();
+  if (!trimmed) return '▲ ALERT';
+  return trimmed.startsWith('▲') ? trimmed : `▲ ${trimmed}`;
+}
 
 export function FreezeView({
   daemonConnected,
@@ -34,127 +45,129 @@ export function FreezeView({
   const hasFault = freezeFrame !== null && freezeFrame.entries.length > 0;
 
   const cells: FreezeFrameEntry[] = hasFault
-    ? Array.from({ length: 8 }, (_, idx) => {
+    ? Array.from({ length: 6 }, (_, idx) => {
         return freezeFrame.entries[idx] ?? EMPTY_SLOTS[idx];
       })
     : [...EMPTY_SLOTS];
 
   const isLive = daemonConnected && connection.status === 'connected';
-  const daemonStateColor = isLive
-    ? 'var(--emerald)'
-    : !daemonConnected || connection.status === 'error'
-      ? '#f87171'
-      : 'var(--amber)';
 
   const adapterHeading = connection.adapterName
-    ? `${connection.adapterName} · ${transportLabel(connection.transport)}`
-    : `No Adapter · ${transportLabel(connection.transport)}`;
+    ? `${connection.adapterName} · ${transportShortLabel(connection.transport)}`
+    : daemonConnected
+      ? `No Adapter · ${transportShortLabel(connection.transport)}`
+      : 'Daemon Offline';
 
   const adapterSub = connection.adapterMac
-    ? `MAC ${connection.adapterMac}`
-    : 'Tap to scan BLE / BT adapters';
+    ? connection.adapterMac
+    : daemonConnected
+      ? connectionStatusLabel(true, connection)
+      : daemonUrl;
 
   const protoMain = connection.protocol ?? 'Auto-Detect';
-  const protoSub =
-    connection.protocolDetail ??
-    (connection.serviceUuid ? `GATT ${connection.serviceUuid}` : 'Waiting for ECU');
+  const hzText =
+    Number.isFinite(connection.pollHz) && connection.pollHz > 0
+      ? `${Math.round(connection.pollHz)} Hz`
+      : null;
 
-  const daemonMain = daemonConnected
-    ? connection.daemonUrl || daemonUrl
-    : 'DAEMON OFFLINE';
-  const daemonSub =
-    daemonConnected && connection.error
-      ? connection.error
-      : daemonConnected
-        ? connectionStatusLabel(true, connection)
-        : daemonUrl;
+  let protoSub: string;
+  if (isLive) {
+    const baudMatch = `${connection.protocol ?? ''} ${connection.protocolDetail ?? ''}`.match(
+      /(\d{3})\s*k/i,
+    );
+    const detailPart = baudMatch
+      ? `${baudMatch[1]}k`
+      : connection.protocolDetail?.trim() || null;
+    if (detailPart && hzText) protoSub = `${detailPart} · ${hzText}`;
+    else if (hzText) protoSub = hzText;
+    else if (detailPart) protoSub = detailPart;
+    else protoSub = 'LIVE';
+  } else {
+    protoSub =
+      daemonConnected && connection.error
+        ? connection.error
+        : 'Waiting for ECU';
+  }
 
   return (
     <div className="view-freeze">
       <div className="card freeze-banner">
         <div className="freeze-banner-left">
-          <span className="card-label">Mode 02 Freeze Frame #01</span>
+          <span className="card-label">FREEZE FRAME</span>
           <span
             className="freeze-trigger"
-            style={{ opacity: hasFault ? 1 : 0.48 }}
+            style={{ opacity: hasFault ? 1 : 0.45 }}
           >
-            {hasFault ? `TRIGGER: ${freezeFrame.triggerDtc}` : 'NO FREEZE DATA'}
-          </span>
-          <span className="freeze-meta">
-            {hasFault
-              ? freezeFrame.summary
-              : 'ECU snapshot latched at MIL onset'}
+            {hasFault ? freezeFrame.triggerDtc : 'NONE'}
           </span>
         </div>
         <span className={`status-tag ${hasFault ? 'tag-warn' : 'tag-ok'}`}>
-          {hasFault ? freezeFrame.statusLabel : 'EMPTY'}
+          {hasFault ? freezeFrame.statusLabel : 'NO DATA'}
         </span>
       </div>
 
       <div className="freeze-grid">
-        {cells.map((f, idx) => (
-          <div
-            key={`${f.pidHex}-${idx}`}
-            className={`ff-cell${hasFault && f.anomaly ? ' anomaly' : ''}`}
-          >
-            <div className="pid-tile-top">
-              <span className="pid-name">{f.label}</span>
-              <span className="pid-hex">{f.pidHex}</span>
+        {cells.map((f, idx) => {
+          const isPopulated = hasFault && f.value !== '—';
+          const unitText = isPopulated ? formatFreezeUnit(f.unit) : '';
+          return (
+            <div
+              key={`${f.pidHex}-${idx}`}
+              className={`ff-cell${isPopulated && f.anomaly ? ' anomaly' : ''}`}
+            >
+              <div className="ff-top">
+                <span className="pid-name">{f.label}</span>
+                {isPopulated && f.anomaly && (
+                  <span className="ff-anom-badge">
+                    {formatAnomalyBadge(f.note)}
+                  </span>
+                )}
+              </div>
+              <div className="ff-val">
+                {isPopulated ? f.value : '—'}
+                {unitText && <span className="pid-unit">{unitText}</span>}
+              </div>
             </div>
-            <div className="ff-val">
-              {f.value}
-              {f.unit && <span className="pid-unit">{f.unit}</span>}
-            </div>
-            <div className="ff-note">{f.note}</div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="card obd-link-bar">
+        <div className="link-info-group">
+          <div className="link-col">
+            <span className="link-col-lbl">ADAPTER</span>
+            <span className="link-col-val">{adapterHeading}</span>
+            <span className="link-col-sub">{adapterSub}</span>
+          </div>
+          <div className="link-col">
+            <span className="link-col-lbl">PROTOCOL</span>
+            <span className="link-col-val">{protoMain}</span>
+            <span className="link-col-sub mono-num">{protoSub}</span>
+          </div>
+        </div>
+
         <button
           type="button"
-          className="link-col-btn"
+          className="bt-scan-cta"
           onClick={onOpenBleScanner}
-          title="Tap to scan and pick a Bluetooth OBD-II adapter"
         >
-          <div className="link-col-head">
-            <span className="link-col-lbl">OBD-II Bluetooth Adapter</span>
-            <span className="link-scan-pill">SCAN ▸</span>
-          </div>
-          <div className="link-col-val">{adapterHeading}</div>
-          <div className="link-col-sub">{adapterSub}</div>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M4.2 4.5L11.5 11.2L8 14.2V1.8L11.5 4.8L4.2 11.5"
+              stroke="#05080d"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>SCAN BLUETOOTH</span>
         </button>
-
-        <div className="link-col">
-          <div className="link-col-lbl">Vehicle Bus Protocol</div>
-          <div className="link-col-val">{protoMain}</div>
-          <div className="link-col-sub">{protoSub}</div>
-        </div>
-
-        <div className="link-col">
-          <div className="link-col-lbl">Supported PIDs</div>
-          <div className="link-col-val mono-num">
-            {Number.isFinite(connection.supportedPidCount)
-              ? connection.supportedPidCount
-              : 0}{' '}
-            Active
-          </div>
-          <div className="link-col-sub mono-num">
-            Poll Rate:{' '}
-            {Number.isFinite(connection.pollHz)
-              ? connection.pollHz.toFixed(1)
-              : '0.0'}{' '}
-            Hz
-          </div>
-        </div>
-
-        <div className="link-col">
-          <div className="link-col-lbl">On-Device Daemon</div>
-          <div className="link-col-val" style={{ color: daemonStateColor }}>
-            {daemonMain}
-          </div>
-          <div className="link-col-sub">{daemonSub}</div>
-        </div>
       </div>
     </div>
   );

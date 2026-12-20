@@ -148,6 +148,10 @@ export function App() {
     }
     if (activeView === 'codes' && obd.dtcs.length > 0) {
       switchView('freeze');
+      return;
+    }
+    if (activeView === 'freeze') {
+      openBleScanner();
     }
   }, [
     activeView,
@@ -157,6 +161,7 @@ export function App() {
     handleConnectBle,
     obd.dtcs.length,
     obd.scannedDevices,
+    openBleScanner,
     selectedBleIndex,
     switchView,
   ]);
@@ -180,7 +185,7 @@ export function App() {
       }
 
       if (activeView === 'sensors') {
-        setFocusedPid((prev) => (prev + dir + 8) % 8);
+        setFocusedPid((prev) => (prev + dir + 6) % 6);
         return;
       }
 

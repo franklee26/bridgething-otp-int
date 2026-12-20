@@ -1,5 +1,10 @@
 import type { ConnectionInfo, DtcEntry, ViewId } from '../types/obd';
-import { connectionStatusLabel, transportLabel } from '../utils/format';
+import {
+  connectionStatusLabel,
+  shortAdapterName,
+  shortProtocolLabel,
+  transportShortLabel,
+} from '../utils/format';
 
 interface StatusFooterProps {
   daemonConnected: boolean;
@@ -11,7 +16,6 @@ interface StatusFooterProps {
 
 export function StatusFooter({
   daemonConnected,
-  daemonUrl,
   connection,
   dtcs,
   onSelectView,
@@ -32,14 +36,10 @@ export function StatusFooter({
         : 'var(--amber)';
 
   const leftText = isLive
-    ? [
-        transportLabel(connection.transport),
-        connection.adapterName ?? 'ELM327',
-        connection.protocol ?? 'OBD-II',
-      ].join(' · ')
+    ? `${transportShortLabel(connection.transport)} · ${shortAdapterName(connection)} · ${shortProtocolLabel(connection)}`
     : daemonConnected
-      ? `${connectionStatusLabel(true, connection)}${connection.adapterName ? ` · ${connection.adapterName}` : ''}`
-      : `DAEMON OFFLINE · ${daemonUrl}`;
+      ? `${connectionStatusLabel(true, connection)}${connection.adapterName ? ` · ${shortAdapterName(connection)}` : ''}`
+      : 'DAEMON OFFLINE';
 
   const codePreview = dtcs
     .slice(0, 3)
@@ -50,7 +50,8 @@ export function StatusFooter({
   return (
     <footer className="ct-footer">
       <span className="footer-link">
-        <span style={{ color: dotColor }}>●</span> {leftText}
+        <span style={{ color: dotColor }}>●</span>
+        <span className="footer-link-text">{leftText}</span>
       </span>
 
       {dtcs.length > 0 ? (
@@ -59,24 +60,18 @@ export function StatusFooter({
           className="footer-alert footer-alert-btn"
           onClick={() => onSelectView('codes')}
         >
-          ▲ {dtcs.length} TROUBLE CODE{dtcs.length > 1 ? 'S' : ''}: {codePreview}
-          {overflow} — PRESS [3]
+          ▲ {dtcs.length} CODE{dtcs.length > 1 ? 'S' : ''}: {codePreview}
+          {overflow}
         </button>
       ) : isLive ? (
-        <span className="footer-alert ok">✓ NO ACTIVE FAULT CODES · MIL OFF</span>
+        <span className="footer-alert ok">✓ NO FAULT CODES</span>
       ) : connection.error && daemonConnected ? (
         <span className="footer-alert">▲ {connection.error}</span>
       ) : (
         <span className="footer-alert muted">
-          {daemonConnected ? '○ WAITING FOR OBD-II ADAPTER' : '○ RECONNECTING TO OBD2D...'}
+          {daemonConnected ? '○ WAITING FOR ADAPTER' : '○ RECONNECTING...'}
         </span>
       )}
-
-      <div className="footer-hints">
-        <span>↻ DIAL</span>
-        <span>⏎ SELECT</span>
-        <span>⎋ BACK</span>
-      </div>
     </footer>
   );
 }

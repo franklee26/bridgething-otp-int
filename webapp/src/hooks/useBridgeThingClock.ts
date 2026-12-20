@@ -29,7 +29,7 @@ export function useBridgeThingRuntime(): BridgeThingRuntime {
         tick();
       },
       onAmbientLight: (level) => {
-        setAmbientLevel(level);
+        setAmbientLevel((prev) => (prev === level ? prev : level));
       },
     });
 

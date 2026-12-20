@@ -1,13 +1,15 @@
 use std::io;
+use std::sync::Arc;
 use std::time::Duration;
 
+use axum::body::Bytes;
 use axum::extract::State;
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::ws::{Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use axum::{Json, Router, routing::get};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
+use tokio::sync::{broadcast::error::RecvError, mpsc};
 use tokio::time::{Instant, timeout};
 
 use crate::ServeOptions;
@@ -64,29 +66,48 @@ async fn send(socket: &mut WebSocket, message: ServerMessage) -> bool {
     let Ok(text) = serde_json::to_string(&message) else {
         return false;
     };
+    send_text(socket, text.into()).await
+}
+
+// Let axum hold a share of the serialized event rather than copying it per socket.
+struct EventText(Arc<str>);
+
+impl AsRef<[u8]> for EventText {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+}
+
+async fn send_text(socket: &mut WebSocket, text: Utf8Bytes) -> bool {
     matches!(
-        timeout(
-            Duration::from_secs(5),
-            socket.send(Message::Text(text.into()))
-        )
-        .await,
+        timeout(Duration::from_secs(5), socket.send(Message::Text(text))).await,
         Ok(Ok(()))
     )
 }
 
-async fn client(mut socket: WebSocket, mut hub: Hub) {
+async fn client(mut socket: WebSocket, hub: Hub) {
     let (reply, mut replies) = mpsc::channel(16);
-    let initial = hub.snapshots.borrow_and_update().clone();
+    let mut events = hub.events.subscribe();
+    let initial = hub.snapshots.borrow().clone();
     if !send(&mut socket, ServerMessage::Snapshot(initial)).await {
         return;
     }
     loop {
-        // watch coalesces telemetry for slow clients; command replies are private.
         let message = tokio::select! {
-            changed = hub.snapshots.changed() => {
-                if changed.is_err() { break }
-                ServerMessage::Snapshot(hub.snapshots.borrow_and_update().clone())
-            }
+            _ = hub.commands.closed() => break,
+            event = events.recv() => match event {
+                Ok(text) => {
+                    let Ok(text) = Utf8Bytes::try_from(Bytes::from_owner(EventText(text))) else { break };
+                    if !send_text(&mut socket, text).await { break }
+                    continue;
+                }
+                Err(RecvError::Lagged(_)) => {
+                    // Queued samples are already represented in the latest history.
+                    events = events.resubscribe();
+                    ServerMessage::Snapshot(hub.snapshots.borrow().clone())
+                }
+                Err(RecvError::Closed) => break,
+            },
             Some(message) = replies.recv() => message,
             incoming = socket.recv() => {
                 let text = match incoming {

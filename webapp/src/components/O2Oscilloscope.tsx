@@ -1,9 +1,12 @@
-import { useLayoutEffect, useRef } from 'react';
-import type { O2History } from '../types/obd';
+import { memo, useLayoutEffect, useRef } from 'react';
+import type {
+  FloatRingBuffer,
+  TelemetryStore,
+} from '../services/telemetryStore';
 import { clamp } from '../utils/format';
 
 interface O2OscilloscopeProps {
-  o2History: O2History;
+  telemetryStore: TelemetryStore;
   nightMode: boolean;
 }
 
@@ -12,7 +15,8 @@ const LOGICAL_H = 132;
 
 function drawScope(
   canvas: HTMLCanvasElement,
-  o2History: O2History,
+  s1: FloatRingBuffer,
+  s2: FloatRingBuffer,
   nightMode: boolean,
 ): void {
   const ctx = canvas.getContext('2d');
@@ -65,9 +69,6 @@ function drawScope(
   ctx.fillText('0.45', 6, yStoich + 4);
   ctx.fillText('0.0V', 6, h - 7);
 
-  const s1 = o2History.b1s1;
-  const s2 = o2History.b1s2;
-
   if (s1.length === 0 && s2.length === 0) {
     ctx.fillStyle = '#64748b';
     ctx.font = '700 12px "SF Mono", "JetBrains Mono", Menlo, monospace';
@@ -77,17 +78,18 @@ function drawScope(
     return;
   }
 
-  const plotLine = (arr: number[], color: string, width: number) => {
-    if (arr.length === 0) return;
+  const plotLine = (buf: FloatRingBuffer, color: string, width: number) => {
+    const len = buf.length;
+    if (len === 0) return;
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.beginPath();
-    const denom = Math.max(1, arr.length - 1);
-    for (let i = 0; i < arr.length; i++) {
+    const denom = len > 1 ? len - 1 : 1;
+    for (let i = 0; i < len; i++) {
       const x = gutter + (i / denom) * plotW;
-      const y = h - padV - clamp(arr[i], 0, 1) * plotH;
+      const y = h - padV - clamp(buf.at(i), 0, 1) * plotH;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
@@ -99,39 +101,32 @@ function drawScope(
   ctx.restore();
 }
 
-export function O2Oscilloscope({ o2History, nightMode }: O2OscilloscopeProps) {
+export const O2Oscilloscope = memo(function O2Oscilloscope({
+  telemetryStore,
+  nightMode,
+}: O2OscilloscopeProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const hasDrawnRef = useRef(false);
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Draw synchronously on initial mount so tab switch never flashes blank
-    if (!hasDrawnRef.current) {
-      hasDrawnRef.current = true;
-      drawScope(canvas, o2History, nightMode);
-      return;
-    }
+    let lastO2Version = -1;
 
-    if (rafRef.current !== null) {
-      window.cancelAnimationFrame(rafRef.current);
-    }
-    rafRef.current = window.requestAnimationFrame(() => {
-      rafRef.current = null;
-      if (canvasRef.current) {
-        drawScope(canvasRef.current, o2History, nightMode);
-      }
-    });
-
-    return () => {
-      if (rafRef.current !== null) {
-        window.cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
+    const paint = () => {
+      const cur = canvasRef.current;
+      if (!cur) return;
+      if (telemetryStore.o2Version === lastO2Version) return;
+      lastO2Version = telemetryStore.o2Version;
+      drawScope(cur, telemetryStore.o2B1S1, telemetryStore.o2B1S2, nightMode);
     };
-  }, [o2History, nightMode]);
+
+    // Draw synchronously on initial mount or nightMode toggle so tab switches never flash blank
+    paint();
+
+    // TelemetryStore already coalesces subscriber callbacks on requestAnimationFrame
+    return telemetryStore.subscribe(paint);
+  }, [telemetryStore, nightMode]);
 
   return (
     <div className="scope-canvas-wrap">
@@ -143,4 +138,4 @@ export function O2Oscilloscope({ o2History, nightMode }: O2OscilloscopeProps) {
       />
     </div>
   );
-}
+});

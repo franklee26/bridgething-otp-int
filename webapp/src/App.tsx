@@ -117,6 +117,22 @@ export function App() {
     clearDtcs();
   }, [clearDtcs]);
 
+  const openFreezeView = useCallback(() => {
+    switchView('freeze');
+  }, [switchView]);
+
+  const openClearModal = useCallback(() => {
+    setClearModalOpen(true);
+  }, []);
+
+  const closeClearModal = useCallback(() => {
+    setClearModalOpen(false);
+  }, []);
+
+  const closeBleModal = useCallback(() => {
+    setBleModalOpen(false);
+  }, []);
+
   const handleBack = useCallback(() => {
     if (clearModalOpen) {
       setClearModalOpen(false);
@@ -218,8 +234,8 @@ export function App() {
         onSelectView={switchView}
         daemonConnected={obd.daemonConnected}
         connection={obd.connection}
-        telemetry={obd.telemetry}
-        dtcs={obd.dtcs}
+        telemetryStore={obd.telemetryStore}
+        dtcCount={Math.max(obd.dtcs.length, obd.dtcCount)}
         clockText={clockText}
       />
 
@@ -228,16 +244,14 @@ export function App() {
           <CockpitView
             daemonConnected={obd.daemonConnected}
             connection={obd.connection}
-            telemetry={obd.telemetry}
-            o2History={obd.o2History}
+            telemetryStore={obd.telemetryStore}
             nightMode={nightMode}
           />
         )}
 
         {activeView === 'sensors' && (
           <SensorsView
-            telemetry={obd.telemetry}
-            o2History={obd.o2History}
+            telemetryStore={obd.telemetryStore}
             focusedPid={focusedPid}
             onFocusPid={setFocusedPid}
             nightMode={nightMode}
@@ -249,12 +263,12 @@ export function App() {
             daemonConnected={obd.daemonConnected}
             connection={obd.connection}
             dtcs={obd.dtcs}
-            milOn={obd.telemetry.milOn}
+            milOn={obd.milOn}
             selectedDtc={selectedDtc}
             onSelectDtc={setSelectedDtc}
             onRefreshDtcs={obd.refreshDtcs}
-            onOpenFreeze={() => switchView('freeze')}
-            onOpenClearModal={() => setClearModalOpen(true)}
+            onOpenFreeze={openFreezeView}
+            onOpenClearModal={openClearModal}
           />
         )}
 
@@ -263,6 +277,7 @@ export function App() {
             daemonConnected={obd.daemonConnected}
             daemonUrl={obd.daemonUrl}
             connection={obd.connection}
+            telemetryStore={obd.telemetryStore}
             freezeFrame={obd.freezeFrame}
             onOpenBleScanner={openBleScanner}
           />
@@ -276,7 +291,7 @@ export function App() {
 
       <ClearDtcModal
         open={clearModalOpen}
-        onCancel={() => setClearModalOpen(false)}
+        onCancel={closeClearModal}
         onConfirm={handleConfirmClearDtcs}
       />
 
@@ -289,7 +304,7 @@ export function App() {
         onSelectIndex={setSelectedBleIndex}
         onRescan={obd.scanDevices}
         onConnect={handleConnectBle}
-        onClose={() => setBleModalOpen(false)}
+        onClose={closeBleModal}
       />
 
       <ToastBanner toast={obd.toast} onDismiss={obd.dismissToast} />

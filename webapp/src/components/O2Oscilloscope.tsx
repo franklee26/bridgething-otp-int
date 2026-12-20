@@ -7,8 +7,8 @@ interface O2OscilloscopeProps {
   nightMode: boolean;
 }
 
-const LOGICAL_W = 466;
-const LOGICAL_H = 126;
+const LOGICAL_W = 448;
+const LOGICAL_H = 132;
 
 function drawScope(
   canvas: HTMLCanvasElement,
@@ -25,53 +25,54 @@ function drawScope(
   ctx.setTransform(2, 0, 0, 2, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  const gutter = 66;
+  const gutter = 48;
+  const padV = 12;
   const plotW = w - gutter - 8;
-  const plotH = h - 16;
+  const plotH = h - padV * 2;
 
   // Grid lines at 0.2V and 0.8V
-  ctx.strokeStyle = '#182233';
+  ctx.strokeStyle = '#192436';
   ctx.lineWidth = 1;
   for (const v of [0.2, 0.8]) {
-    const y = h - v * plotH - 8;
+    const y = h - padV - v * plotH;
     ctx.beginPath();
     ctx.moveTo(gutter, y);
-    ctx.lineTo(w - 4, y);
+    ctx.lineTo(w - 6, y);
     ctx.stroke();
   }
 
   // Dashed stoichiometric reference at 0.45V
   ctx.save();
-  ctx.strokeStyle = '#334155';
-  ctx.setLineDash([4, 4]);
-  const yStoich = h - 0.45 * plotH - 8;
+  ctx.strokeStyle = '#3b4c66';
+  ctx.setLineDash([5, 4]);
+  const yStoich = h - padV - 0.45 * plotH;
   ctx.beginPath();
   ctx.moveTo(gutter, yStoich);
-  ctx.lineTo(w - 4, yStoich);
+  ctx.lineTo(w - 6, yStoich);
   ctx.stroke();
   ctx.restore();
 
-  // Left axis divider & labels
-  ctx.strokeStyle = '#1b2638';
+  // Left axis divider & clean 12px bold labels
+  ctx.strokeStyle = '#223047';
   ctx.beginPath();
-  ctx.moveTo(gutter - 4, 4);
-  ctx.lineTo(gutter - 4, h - 4);
+  ctx.moveTo(gutter - 5, 4);
+  ctx.lineTo(gutter - 5, h - 4);
   ctx.stroke();
 
-  ctx.fillStyle = '#64748b';
-  ctx.font = '600 9.5px "SF Mono", "JetBrains Mono", Menlo, monospace';
-  ctx.fillText('1.0V RICH', 6, 14);
-  ctx.fillText('0.45 λ=1', 6, yStoich + 3);
-  ctx.fillText('0.0V LEAN', 6, h - 6);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 12px "SF Mono", "JetBrains Mono", Menlo, monospace';
+  ctx.fillText('1.0V', 6, 17);
+  ctx.fillText('0.45', 6, yStoich + 4);
+  ctx.fillText('0.0V', 6, h - 7);
 
   const s1 = o2History.b1s1;
   const s2 = o2History.b1s2;
 
   if (s1.length === 0 && s2.length === 0) {
-    ctx.fillStyle = '#475569';
-    ctx.font = '600 10.5px "SF Mono", "JetBrains Mono", Menlo, monospace';
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 12px "SF Mono", "JetBrains Mono", Menlo, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('AWAITING O2 SAMPLES...', gutter + plotW / 2, h / 2 + 3);
+    ctx.fillText('AWAITING O2 SAMPLES...', gutter + plotW / 2, h / 2 + 4);
     ctx.restore();
     return;
   }
@@ -86,15 +87,15 @@ function drawScope(
     const denom = Math.max(1, arr.length - 1);
     for (let i = 0; i < arr.length; i++) {
       const x = gutter + (i / denom) * plotW;
-      const y = h - clamp(arr[i], 0, 1) * plotH - 8;
+      const y = h - padV - clamp(arr[i], 0, 1) * plotH;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
   };
 
-  plotLine(s2, '#10b981', 1.9);
-  plotLine(s1, nightMode ? '#e06c3a' : '#00d8ff', 2.3);
+  plotLine(s2, '#10b981', 2.5);
+  plotLine(s1, nightMode ? '#e06c3a' : '#00d8ff', 3.0);
   ctx.restore();
 }
 

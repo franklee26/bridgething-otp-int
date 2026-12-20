@@ -1,5 +1,5 @@
 import type { ConnectionInfo, DtcEntry, Telemetry, ViewId } from '../types/obd';
-import { connectionStatusLabel, shortProtocolChip } from '../utils/format';
+import { topBarChipLabel } from '../utils/format';
 
 interface TopBarProps {
   activeView: ViewId;
@@ -12,10 +12,10 @@ interface TopBarProps {
 }
 
 const TABS: ReadonlyArray<{ id: ViewId; keyLabel: string; label: string }> = [
-  { id: 'cockpit', keyLabel: '1', label: 'Cockpit' },
-  { id: 'sensors', keyLabel: '2', label: 'Sensors' },
-  { id: 'codes', keyLabel: '3', label: 'Codes' },
-  { id: 'freeze', keyLabel: '4', label: 'Freeze' },
+  { id: 'cockpit', keyLabel: '1', label: 'COCKPIT' },
+  { id: 'sensors', keyLabel: '2', label: 'SENSORS' },
+  { id: 'codes', keyLabel: '3', label: 'CODES' },
+  { id: 'freeze', keyLabel: '4', label: 'FREEZE + CONNECT' },
 ];
 
 export function TopBar({
@@ -43,9 +43,7 @@ export function TopBar({
         ? 'bt-dot warn'
         : 'bt-dot err';
 
-  const chipText = isAdapterLive
-    ? shortProtocolChip(connection)
-    : connectionStatusLabel(daemonConnected, connection);
+  const chipText = topBarChipLabel(daemonConnected, connection);
 
   return (
     <header className="ct-topbar">
@@ -82,7 +80,7 @@ export function TopBar({
           type="button"
           className="bt-chip"
           onClick={() => onSelectView('freeze')}
-          title="Open Adapter Link & BLE Scanner"
+          title="Open Freeze + Connect"
         >
           <span className={dotClass} />
           <span className="bt-chip-text">{chipText}</span>

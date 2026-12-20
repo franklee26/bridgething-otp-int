@@ -24,6 +24,8 @@ pub enum TransportError {
     Timeout(&'static str),
     #[error("Bluetooth connection closed")]
     Disconnected,
+    #[error("No OBD-II adapter found")]
+    NoAdapter,
     #[error("Bluetooth requires Linux and BlueZ; use `obd2d serve --mock` on this platform")]
     Unsupported,
     #[error("expected a Bluetooth MAC address such as 00:11:22:33:44:55")]

@@ -59,6 +59,16 @@ fn profile(uuid: &str) -> (u8, &'static str, &'static str) {
     }
 }
 
+pub fn sort_by_signal(devices: &mut [ScannedDevice]) {
+    devices.sort_by(|a, b| {
+        (!a.connected, Reverse(a.rssi), a.mac.as_str()).cmp(&(
+            !b.connected,
+            Reverse(b.rssi),
+            b.mac.as_str(),
+        ))
+    });
+}
+
 pub fn best_candidate(devices: &[ScannedDevice]) -> Option<&ScannedDevice> {
     const NAMES: &[&str] = &[
         "OBD",
@@ -163,7 +173,7 @@ mod linux {
     use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
     use zbus::{Connection, Proxy};
 
-    use super::{GattCharacteristic, GattService, best_candidate, choose_uart};
+    use super::{GattCharacteristic, GattService, best_candidate, choose_uart, sort_by_signal};
     use crate::protocol::{ScannedDevice, TransportKind};
     use crate::transport::{
         ObdTransport, ResponseBuffer, TransportError, TransportMeta, normalize_mac,
@@ -293,7 +303,9 @@ mod linux {
                     break;
                 }
             }
-            Ok(seen.into_values().collect())
+            let mut list: Vec<ScannedDevice> = seen.into_values().collect();
+            sort_by_signal(&mut list);
+            Ok(list)
         }
         .await;
         adapter_proxy.call::<_, _, ()>("StopDiscovery", &()).await?;
@@ -612,5 +624,36 @@ mod tests {
         anonymous.service_uuids.push("FFF0".into());
         let devices = [device, anonymous];
         assert!(best_candidate(&devices).unwrap().name.is_empty());
+    }
+
+    #[test]
+    fn sorts_scanned_devices_by_connected_then_strongest_rssi() {
+        let mk = |mac: &str, rssi: Option<i16>, connected: bool| ScannedDevice {
+            mac: mac.into(),
+            name: String::new(),
+            rssi,
+            transport: TransportKind::BleGatt,
+            connected,
+            service_uuids: vec![],
+        };
+        let mut list = vec![
+            mk("AA:00:00:00:00:01", None, false),
+            mk("BB:00:00:00:00:02", Some(-82), false),
+            mk("CC:00:00:00:00:03", Some(-48), false),
+            mk("DD:00:00:00:00:04", Some(-75), true),
+            mk("EE:00:00:00:00:05", Some(-61), false),
+        ];
+        sort_by_signal(&mut list);
+        let ordered: Vec<&str> = list.iter().map(|d| d.mac.as_str()).collect();
+        assert_eq!(
+            ordered,
+            [
+                "DD:00:00:00:00:04",
+                "CC:00:00:00:00:03",
+                "EE:00:00:00:00:05",
+                "BB:00:00:00:00:02",
+                "AA:00:00:00:00:01",
+            ]
+        );
     }
 }

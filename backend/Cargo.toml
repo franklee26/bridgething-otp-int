@@ -1,6 +1,6 @@
 [package]
 name = "obd2d"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 publish = false
 
@@ -22,6 +22,7 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 
 [dev-dependencies]
 futures-util = "0.3"
+tempfile = "3"
 tokio-tungstenite = "0.29"
 
 [profile.release]

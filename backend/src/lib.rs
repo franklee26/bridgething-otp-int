@@ -2,6 +2,7 @@ pub mod obd;
 pub mod protocol;
 pub mod scheduler;
 pub mod server;
+mod state;
 pub mod transport;
 
 use std::{net::SocketAddr, path::PathBuf, time::Duration};
@@ -60,6 +61,9 @@ pub struct ServeOptions {
     pub transport: TransportMode,
     #[arg(long, value_name = "MAC", value_parser = normalize_mac)]
     pub device: Option<String>,
+    /// Last working adapter (Linux: /var/lib/obd2d/last_device.json; otherwise or in mock mode: disabled).
+    #[arg(long, value_name = "PATH")]
+    pub state_file: Option<PathBuf>,
     #[arg(long, default_value = "hci0", value_parser = adapter_name)]
     pub adapter: String,
     /// Append timestamped TX and RX lines to this file.

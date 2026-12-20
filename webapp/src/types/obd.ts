@@ -22,6 +22,7 @@ export interface ConnectionInfo {
   transport: TransportKind;
   adapterName: string | null;
   adapterMac: string | null;
+  rememberedMac?: string | null;
   serviceUuid: string | null;
   protocol: string | null;
   protocolDetail: string | null;
@@ -151,6 +152,7 @@ export function createDefaultConnection(daemonUrl: string): ConnectionInfo {
     transport: 'ble_gatt',
     adapterName: null,
     adapterMac: null,
+    rememberedMac: null,
     serviceUuid: null,
     protocol: null,
     protocolDetail: null,

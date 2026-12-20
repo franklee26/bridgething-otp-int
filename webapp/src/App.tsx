@@ -148,6 +148,10 @@ export function App() {
     }
     if (activeView === 'codes' && obd.dtcs.length > 0) {
       switchView('freeze');
+      return;
+    }
+    if (activeView === 'freeze') {
+      openBleScanner();
     }
   }, [
     activeView,
@@ -157,6 +161,7 @@ export function App() {
     handleConnectBle,
     obd.dtcs.length,
     obd.scannedDevices,
+    openBleScanner,
     selectedBleIndex,
     switchView,
   ]);
@@ -180,7 +185,7 @@ export function App() {
       }
 
       if (activeView === 'sensors') {
-        setFocusedPid((prev) => (prev + dir + 8) % 8);
+        setFocusedPid((prev) => (prev + dir + 6) % 6);
         return;
       }
 
@@ -266,10 +271,7 @@ export function App() {
 
       <StatusFooter
         daemonConnected={obd.daemonConnected}
-        daemonUrl={obd.daemonUrl}
         connection={obd.connection}
-        dtcs={obd.dtcs}
-        onSelectView={switchView}
       />
 
       <ClearDtcModal
@@ -282,6 +284,7 @@ export function App() {
         open={bleModalOpen}
         scanning={obd.scanningDevices}
         devices={obd.scannedDevices}
+        rememberedMac={obd.connection.rememberedMac ?? null}
         selectedIndex={selectedBleIndex}
         onSelectIndex={setSelectedBleIndex}
         onRescan={obd.scanDevices}

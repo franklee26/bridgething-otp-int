@@ -1,9 +1,9 @@
 import { memo, useLayoutEffect, useRef } from 'react';
 import { clamp, formatRpm } from '../utils/format';
 
-const CX = 210;
-const CY = 174;
-const R = 144;
+const CX = 221;
+const CY = 180;
+const R = 152;
 const START_DEG = -205;
 const SWEEP_DEG = 230;
 const MAX_RPM = 8000;
@@ -24,14 +24,14 @@ const FULL_ARC_D = arcPath(CX, CY, R, START_DEG, START_DEG + SWEEP_DEG);
 const AMBER_BAND_D = arcPath(
   CX,
   CY,
-  R + 16,
+  R + 18,
   START_DEG + (6000 / MAX_RPM) * SWEEP_DEG,
   START_DEG + (6800 / MAX_RPM) * SWEEP_DEG,
 );
 const RED_BAND_D = arcPath(
   CX,
   CY,
-  R + 16,
+  R + 18,
   START_DEG + (6800 / MAX_RPM) * SWEEP_DEG,
   START_DEG + SWEEP_DEG,
 );
@@ -51,10 +51,10 @@ const TICKS: readonly TickSpec[] = Array.from({ length: 17 }, (_, i) => {
   const frac = i / 16;
   const deg = START_DEG + frac * SWEEP_DEG;
   const major = i % 2 === 0;
-  const inner = polar(CX, CY, major ? R - 16 : R - 11, deg);
-  const outer = polar(CX, CY, R + 10, deg);
+  const inner = polar(CX, CY, major ? R - 14 : R - 10, deg);
+  const outer = polar(CX, CY, R + 12, deg);
   const rpmVal = (i / 2) * 1000;
-  const lp = major ? polar(CX, CY, R - 25, deg) : null;
+  const lp = major ? polar(CX, CY, R - 27, deg) : null;
 
   return {
     key: i,
@@ -68,20 +68,20 @@ const TICKS: readonly TickSpec[] = Array.from({ length: 17 }, (_, i) => {
         : rpmVal >= 6000
           ? '#f59e0b'
           : major
-            ? '#4b5b73'
-            : '#263244',
-    strokeWidth: major ? '2' : '1.2',
+            ? '#64748b'
+            : '#2a374c',
+    strokeWidth: major ? '2.4' : '1.4',
     label:
       major && lp
         ? {
             x: lp.x.toFixed(1),
-            y: (lp.y + 4).toFixed(1),
+            y: (lp.y + 5.5).toFixed(1),
             fill:
               rpmVal >= 6800
                 ? '#f87171'
                 : rpmVal >= 6000
                   ? '#fbbf24'
-                  : '#7c8ca3',
+                  : '#94a3b8',
             text: String(i / 2),
           }
         : undefined,
@@ -101,23 +101,23 @@ const StaticTachTrackAndBands = memo(function StaticTachTrackAndBands() {
       <path
         d={FULL_ARC_D}
         fill="none"
-        stroke="#182231"
-        strokeWidth="20"
+        stroke="#182334"
+        strokeWidth="25"
         strokeLinecap="butt"
       />
       <path
         d={AMBER_BAND_D}
         fill="none"
         stroke="#f59e0b"
-        strokeWidth="5"
-        opacity="0.85"
+        strokeWidth="7"
+        opacity="0.92"
       />
       <path
         d={RED_BAND_D}
         fill="none"
         stroke="#ef4444"
-        strokeWidth="5"
-        opacity="0.95"
+        strokeWidth="7"
+        opacity="0.98"
       />
     </>
   );
@@ -143,7 +143,7 @@ const StaticTachTicks = memo(function StaticTachTicks() {
               textAnchor="middle"
               fill={t.label.fill}
               fontFamily="SF Mono, JetBrains Mono, Menlo, monospace"
-              fontSize="12"
+              fontSize="16"
               fontWeight="700"
             >
               {t.label.text}
@@ -210,23 +210,23 @@ export function TachometerArc({ rpm, nightMode }: TachometerArcProps) {
 
   return (
     <>
-      <svg className="tach-svg" viewBox="0 0 420 296" aria-label="RPM Tachometer">
+      <svg className="tach-svg" viewBox="0 0 442 274" aria-label="RPM Tachometer">
         <StaticTachTrackAndBands />
         <path
           ref={activeRef}
           d={FULL_ARC_D}
           fill="none"
           stroke={nightMode ? '#e06c3a' : 'url(#rpmCyanGrad)'}
-          strokeWidth="20"
+          strokeWidth="25"
           strokeLinecap="butt"
         />
         <StaticTachTicks />
-        <circle ref={capRef} r="5" fill="#ffffff" opacity="0" />
+        <circle ref={capRef} r="6" fill="#ffffff" opacity="0" />
       </svg>
 
       <div className="tach-center">
         <div className={rpmClass}>{formatRpm(rpm)}</div>
-        <div className="rpm-unit">RPM × 1</div>
+        <div className="rpm-unit">RPM</div>
       </div>
     </>
   );

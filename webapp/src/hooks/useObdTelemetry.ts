@@ -110,11 +110,19 @@ export function useObdTelemetry(): ObdTelemetryState {
           }
           break;
         }
-        case 'scan_result':
+        case 'scan_result': {
           clearScanTimer();
           setScanningDevices(false);
-          setScannedDevices(msg.devices);
+          const sorted = [...msg.devices].sort((a, b) => {
+            if (a.connected !== b.connected) return a.connected ? -1 : 1;
+            const rssiA = a.rssi ?? Number.NEGATIVE_INFINITY;
+            const rssiB = b.rssi ?? Number.NEGATIVE_INFINITY;
+            if (rssiA !== rssiB) return rssiB - rssiA;
+            return a.mac.localeCompare(b.mac);
+          });
+          setScannedDevices(sorted);
           break;
+        }
         case 'command_ack':
           if (msg.command === 'scan_devices' && !msg.ok) {
             clearScanTimer();

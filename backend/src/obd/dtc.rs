@@ -83,68 +83,77 @@ pub fn decode_freeze_frame(trigger_dtc: String, frames: &[Vec<u8>]) -> FreezeFra
         }
     }
     let mut entries = Vec::new();
-    let mut add = |pid: u8, label: &str, value: String, unit: &str, note: &str, anomaly: bool| {
+    let mut add = |pid: u8, label: &str, value: String, unit: &str, note: &str| {
         entries.push(FreezeFrameEntry {
             label: label.into(),
             pid_hex: format!("02{pid:02X}00"),
             value,
             unit: unit.into(),
             note: note.into(),
-            anomaly,
+            anomaly: !note.is_empty(),
         });
     };
     if let Some(v) = data.rpm {
-        add(0x0c, "Engine speed", format!("{v:.0}"), "rpm", "", false);
+        add(0x0c, "RPM", format!("{v:.0}"), "RPM", "");
     }
     if let Some(v) = data.speed_mph {
-        add(0x0d, "Vehicle speed", format!("{v:.0}"), "mph", "", false);
+        add(0x0d, "SPEED", format!("{v:.0}"), "MPH", "");
     }
+    let overheat = data.coolant_temp_c.is_some_and(|v| v >= 110.);
     if let Some(v) = data.coolant_temp_c {
-        let note = if v >= 110. {
-            "High coolant temperature"
+        let f = v * 9. / 5. + 32.;
+        let note = if overheat {
+            "HIGH TEMP"
         } else if v < 60. {
-            "Engine not warm"
+            "COLD"
         } else {
             ""
         };
-        add(
-            0x05,
-            "Coolant",
-            format!("{v:.0}"),
-            "°C",
-            note,
-            !note.is_empty(),
-        );
+        add(0x05, "COOLANT", format!("{f:.0}"), "°F", note);
     }
     if let Some(v) = data.engine_load_pct {
-        add(0x04, "Engine load", format!("{v:.1}"), "%", "", false);
+        add(0x04, "LOAD", format!("{v:.1}"), "%", "");
     }
-    for (pid, label, trim) in [
-        (0x06, "STFT B1", data.stft_b1_pct),
-        (0x07, "LTFT B1", data.ltft_b1_pct),
+    let mut lean = false;
+    let mut rich = false;
+    for (pid, label, trim, high, low) in [
+        (0x06, "STFT B1", data.stft_b1_pct, "▲ LEAN", "▲ RICH"),
+        (0x07, "LTFT B1", data.ltft_b1_pct, "▲ HIGH", "▲ LOW"),
     ] {
         if let Some(v) = trim {
             let note = if v > 10. {
-                "Adding fuel"
+                lean = true;
+                high
             } else if v < -10. {
-                "Removing fuel"
+                rich = true;
+                low
             } else {
                 ""
             };
-            add(pid, label, format!("{v:+.1}"), "%", note, !note.is_empty());
+            add(pid, label, format!("{v:+.1}"), "%", note);
         }
     }
     if let Some(v) = data.maf_gs {
-        add(0x10, "Mass airflow", format!("{v:.2}"), "g/s", "", false);
+        let lb_min = v * 0.132_277_36;
+        add(0x10, "MAF", format!("{lb_min:.2}"), "lb/min", "");
     }
     if let Some(v) = data.fuel_system_status {
-        add(0x03, "Fuel system", v, "", "", false);
+        add(0x03, "FUEL SYS", v, "", "");
     }
+    let status_label = if lean {
+        "LEAN EVENT"
+    } else if rich {
+        "RICH EVENT"
+    } else if overheat {
+        "OVERHEAT"
+    } else {
+        "CAPTURED"
+    };
     let flagged = entries.iter().filter(|entry| entry.anomaly).count();
     FreezeFrame {
         summary: format!("Captured when {trigger_dtc} was set · {flagged} flagged"),
         trigger_dtc,
-        status_label: "FREEZE FRAME · 00".into(),
+        status_label: status_label.into(),
         entries,
     }
 }
@@ -257,21 +266,22 @@ mod tests {
             ],
         );
         assert_eq!(freeze.trigger_dtc, "P0171");
+        assert_eq!(freeze.status_label, "LEAN EVENT");
         assert_eq!(
             freeze
                 .entries
                 .iter()
-                .map(|e| &e.value[..])
+                .map(|e| (&e.label[..], &e.value[..], &e.unit[..], &e.note[..]))
                 .collect::<Vec<_>>(),
             [
-                "2840",
-                "62",
-                "115",
-                "20.0",
-                "+25.0",
-                "-25.0",
-                "12.34",
-                "CLOSED LOOP"
+                ("RPM", "2840", "RPM", ""),
+                ("SPEED", "62", "MPH", ""),
+                ("COOLANT", "239", "°F", "HIGH TEMP"),
+                ("LOAD", "20.0", "%", ""),
+                ("STFT B1", "+25.0", "%", "▲ LEAN"),
+                ("LTFT B1", "-25.0", "%", "▲ LOW"),
+                ("MAF", "1.63", "lb/min", ""),
+                ("FUEL SYS", "CLOSED LOOP", "", ""),
             ]
         );
         assert_eq!(
@@ -283,6 +293,26 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["020500", "020600", "020700"]
         );
+    }
+
+    #[test]
+    fn freeze_frame_status_and_notes_use_unrounded_pid_thresholds() {
+        for (pid, raw, note, status) in [
+            (5, 99, "COLD", "CAPTURED"),
+            (5, 100, "", "CAPTURED"),
+            (5, 149, "", "CAPTURED"),
+            (5, 150, "HIGH TEMP", "OVERHEAT"),
+            (6, 115, "▲ RICH", "RICH EVENT"),
+            (6, 116, "", "CAPTURED"),
+            (7, 115, "▲ LOW", "RICH EVENT"),
+            (7, 140, "", "CAPTURED"),
+            (7, 141, "▲ HIGH", "LEAN EVENT"),
+        ] {
+            let freeze = decode_freeze_frame("P0171".into(), &[vec![0x42, pid, 0, raw]]);
+            assert_eq!(freeze.status_label, status);
+            assert_eq!(freeze.entries[0].note, note);
+            assert_eq!(freeze.entries[0].anomaly, !note.is_empty());
+        }
     }
 
     #[test]

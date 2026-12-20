@@ -1,9 +1,12 @@
 import type { O2History, Telemetry } from '../types/obd';
 import {
+  celsiusToFahrenheit,
   clamp,
   formatFixed,
   formatInt,
   formatSignedFixed,
+  gsToLbMin,
+  kpaToPsi,
 } from '../utils/format';
 import { O2Oscilloscope } from './O2Oscilloscope';
 
@@ -42,76 +45,70 @@ export function SensorsView({
     const s = stftB1Pct ?? 0;
     const l = ltftB1Pct ?? 0;
     if (s > 10 || l > 10) {
-      trimTagText = 'LEAN DRIFT';
+      trimTagText = 'LEAN';
       trimTagClass = 'status-tag tag-warn';
     } else if (s < -10 || l < -10) {
-      trimTagText = 'RICH DRIFT';
+      trimTagText = 'RICH';
       trimTagClass = 'status-tag tag-warn';
     } else {
-      trimTagText = 'IN SPEC';
+      trimTagText = 'OK';
       trimTagClass = 'status-tag tag-ok';
     }
   }
 
   const pids = [
     {
-      name: 'MAF Airflow',
-      hex: '0x10',
-      val: formatFixed(telemetry.mafGs, 1),
-      unit: 'g/s',
+      key: 'maf',
+      name: 'MAF',
+      val: formatFixed(gsToLbMin(telemetry.mafGs), 2),
+      unit: 'lb/min',
+      deg: false,
     },
     {
-      name: 'Intake Temp',
-      hex: '0x0F',
-      val: formatInt(telemetry.intakeTempC),
-      unit: '°C',
+      key: 'intake',
+      name: 'INTAKE',
+      val: formatInt(celsiusToFahrenheit(telemetry.intakeTempC)),
+      unit: '°F',
+      deg: false,
     },
     {
-      name: 'Timing Adv',
-      hex: '0x0E',
+      key: 'timing',
+      name: 'TIMING',
       val: formatSignedFixed(telemetry.timingAdvanceDeg, 1),
       unit: '°',
+      deg: true,
     },
     {
-      name: 'Manifold MAP',
-      hex: '0x0B',
-      val: formatInt(telemetry.mapKpa),
-      unit: 'kPa',
+      key: 'map',
+      name: 'MAP',
+      val: formatFixed(kpaToPsi(telemetry.mapKpa), 1),
+      unit: 'psi',
+      deg: false,
     },
     {
-      name: 'Throttle Pos',
-      hex: '0x11',
+      key: 'throttle',
+      name: 'THROTTLE',
       val: formatFixed(telemetry.throttlePct, 1),
       unit: '%',
+      deg: false,
     },
     {
-      name: 'Engine Load',
-      hex: '0x04',
+      key: 'load',
+      name: 'LOAD',
       val: formatFixed(telemetry.engineLoadPct, 1),
       unit: '%',
-    },
-    {
-      name: 'Vehicle Speed',
-      hex: '0x0D',
-      val: formatInt(telemetry.speedMph),
-      unit: 'MPH',
-    },
-    {
-      name: 'Baro Press',
-      hex: '0x33',
-      val: formatInt(telemetry.baroKpa),
-      unit: 'kPa',
+      deg: false,
     },
   ];
+
+  const safeFocus = ((focusedPid % pids.length) + pids.length) % pids.length;
 
   return (
     <div className="view-sensors">
       <div className="sensors-top">
         <div className="card scope-card">
           <div className="card-header">
-            <span className="card-label">
-              O2 Sensor Live Waveform (0.0 – 1.0V)
-            </span>
+            <span className="card-label">O2 LIVE WAVEFORM</span>
             <div className="scope-legend">
               <span className="leg-item">
                 <span
@@ -140,14 +137,14 @@ export function SensorsView({
 
         <div className="card trims-card">
           <div className="card-header">
-            <span className="card-label">Fuel Trims · B1</span>
+            <span className="card-label">FUEL TRIMS</span>
             <span className={trimTagClass}>{trimTagText}</span>
           </div>
 
           <div className="trim-block">
             <div className="trim-head">
-              <span style={{ color: 'var(--ink-secondary)' }}>STFT (0x06)</span>
-              <strong className="mono-num">
+              <span className="trim-lbl">STFT B1</span>
+              <strong className="trim-num">
                 {stftB1Pct !== null
                   ? `${formatSignedFixed(stftB1Pct, 1)}%`
                   : '—'}
@@ -161,8 +158,8 @@ export function SensorsView({
 
           <div className="trim-block">
             <div className="trim-head">
-              <span style={{ color: 'var(--ink-secondary)' }}>LTFT (0x07)</span>
-              <strong className="mono-num">
+              <span className="trim-lbl">LTFT B1</span>
+              <strong className="trim-num">
                 {ltftB1Pct !== null
                   ? `${formatSignedFixed(ltftB1Pct, 1)}%`
                   : '—'}
@@ -172,11 +169,6 @@ export function SensorsView({
               <div className="trim-center-line" />
               <div className="trim-fill" style={getTrimBarStyle(ltftB1Pct)} />
             </div>
-            <div className="trim-scale">
-              <span>-25% RICH</span>
-              <span>0%</span>
-              <span>+25% LEAN</span>
-            </div>
           </div>
         </div>
       </div>
@@ -184,18 +176,17 @@ export function SensorsView({
       <div className="pid-grid">
         {pids.map((p, idx) => (
           <button
-            key={p.hex}
+            key={p.key}
             type="button"
-            className={`pid-tile${idx === focusedPid ? ' focused' : ''}`}
+            className={`pid-tile${idx === safeFocus ? ' focused' : ''}`}
             onClick={() => onFocusPid(idx)}
           >
-            <div className="pid-tile-top">
-              <span className="pid-name">{p.name}</span>
-              <span className="pid-hex">{p.hex}</span>
-            </div>
+            <span className="pid-name">{p.name}</span>
             <div className="pid-val">
               {p.val}
-              <span className="pid-unit">{p.unit}</span>
+              <span className={p.deg ? 'pid-unit-deg' : 'pid-unit'}>
+                {p.unit}
+              </span>
             </div>
           </button>
         ))}

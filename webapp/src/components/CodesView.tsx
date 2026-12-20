@@ -19,6 +19,12 @@ function badgeClassForCategory(cat: DtcEntry['category']): string {
   return 'status-tag tag-crit';
 }
 
+function shortCategoryLabel(cat: DtcEntry['category']): string {
+  if (cat === 'pending') return 'PENDING';
+  if (cat === 'permanent') return 'PERM';
+  return 'STORED';
+}
+
 export function CodesView({
   daemonConnected,
   connection,
@@ -50,23 +56,23 @@ export function CodesView({
             {isLive ? '✓' : '○'}
           </div>
           <div className="healthy-title">
-            {isLive ? 'No Trouble Codes Stored' : 'Awaiting OBD-II ECU Scan'}
+            {isLive ? 'No Fault Codes Stored' : 'Awaiting OBD-II Scan'}
           </div>
-          <div className="healthy-desc">
+          <div className="healthy-copy">
             {isLive
-              ? 'OBD-II Modes 03 (Stored), 07 (Pending), and 0A (Permanent) returned zero faults. MIL indicator is OFF and readiness monitors are complete.'
-              : 'Connect an OBD-II Bluetooth adapter on the Freeze / Link screen [4] to scan Modes 03, 07, and 0A.'}
+              ? 'Zero active, pending, or permanent trouble codes detected. Check Engine Light is OFF and vehicle readiness is nominal.'
+              : 'Connect a Bluetooth OBD-II adapter on the Freeze + Connect screen [4] to scan for vehicle fault codes.'}
           </div>
           <div className="healthy-actions">
             <span className={`status-tag ${isLive ? 'tag-ok' : 'tag-muted'}`}>
-              {isLive ? 'ALL SYSTEMS NOMINAL' : 'ADAPTER OFFLINE'}
+              {isLive ? 'ALL SYSTEMS OK' : 'ADAPTER OFFLINE'}
             </span>
             <button
               type="button"
-              className="action-btn btn-secondary btn-compact"
+              className="btn-rescan"
               onClick={onRefreshDtcs}
             >
-              Rescan DTCs
+              RESCAN
             </button>
           </div>
         </div>
@@ -80,7 +86,7 @@ export function CodesView({
     <div className="view-codes">
       <div className="card dtc-list-card">
         <div className="card-header">
-          <span className="card-label">Detected DTCs ({dtcs.length})</span>
+          <span className="card-label">CODES ({dtcs.length})</span>
           <span className={`status-tag ${milOn ? 'tag-crit' : 'tag-warn'}`}>
             {milOn ? 'MIL ON' : 'PENDING'}
           </span>
@@ -100,30 +106,31 @@ export function CodesView({
               <div className="dtc-item-top">
                 <span className="dtc-code">{d.code}</span>
                 <span className={badgeClassForCategory(d.category)}>
-                  {d.statusLabel}
+                  {shortCategoryLabel(d.category)}
                 </span>
               </div>
               <div className="dtc-short">{d.title}</div>
             </button>
           ))}
         </div>
-
-        <div className="dtc-list-foot">
-          <span>MODE 03 / 07 / 0A</span>
-          <span>↻ DIAL TO SCROLL</span>
-        </div>
       </div>
 
       <div className="card dtc-detail-card">
         <div className="dtc-detail-body">
           <div className="dtc-hero-row">
-            <div className="dtc-hero-code">{sel.code}</div>
-            <div className="dtc-badges">
-              <span className="status-tag tag-cyan">{sel.system}</span>
+            <div className="dtc-hero-left">
+              <div className="dtc-hero-code">{sel.code}</div>
               <span className={badgeClassForCategory(sel.category)}>
                 {sel.statusLabel}
               </span>
             </div>
+            <button
+              type="button"
+              className="btn-rescan"
+              onClick={onRefreshDtcs}
+            >
+              RESCAN
+            </button>
           </div>
 
           <div className="dtc-title">{sel.title}</div>
@@ -131,9 +138,9 @@ export function CodesView({
 
           {sel.causes.length > 0 && (
             <>
-              <div className="dtc-causes-lbl">Common Diagnostic Checks</div>
+              <div className="dtc-causes-lbl">DIAGNOSTIC CHECKS</div>
               <div className="cause-chips">
-                {sel.causes.map((c) => (
+                {sel.causes.slice(0, 3).map((c) => (
                   <span key={c} className="cause-chip">
                     {c}
                   </span>
@@ -146,24 +153,17 @@ export function CodesView({
         <div className="dtc-actions">
           <button
             type="button"
-            className="action-btn btn-secondary"
-            onClick={onRefreshDtcs}
-          >
-            Rescan DTCs
-          </button>
-          <button
-            type="button"
             className="action-btn btn-primary"
             onClick={onOpenFreeze}
           >
-            Freeze Frame [4]
+            FREEZE FRAME
           </button>
           <button
             type="button"
             className="action-btn btn-danger"
             onClick={onOpenClearModal}
           >
-            Clear [Mode 04]
+            CLEAR CODES
           </button>
         </div>
       </div>

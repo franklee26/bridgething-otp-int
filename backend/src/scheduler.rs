@@ -7,13 +7,14 @@ use clap::ValueEnum;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior, interval, timeout_at};
-use tracing::{info, warn};
+use tracing::{Level, debug, info, warn};
 
 use crate::obd::{dtc, elm327::Elm327, pids};
 use crate::protocol::{
     ClientMessage, ConnectionInfo, O2History, ServerMessage, Snapshot, Status, Telemetry,
     TransportKind, now_ms,
 };
+use crate::state::{DeviceState, SavedDevice};
 use crate::transport::{
     Capture, ObdTransport, TransportError, ble,
     mock::{self, MockTransport, Scenario},
@@ -48,11 +49,20 @@ impl Command {
 }
 
 pub(crate) async fn start(options: ServeOptions) -> io::Result<(Hub, JoinHandle<()>)> {
+    let (hub, worker) = prepare(options).await?;
+    Ok((hub, tokio::spawn(worker.run())))
+}
+
+async fn prepare(options: ServeOptions) -> io::Result<(Hub, Scheduler)> {
     let capture = Capture::open(options.capture.as_deref()).await?;
-    let state = initial_snapshot(&options);
+    let devices = DeviceState::load(options.state_path()).await;
+    let state = initial_snapshot(&options, options.device.as_ref(), &devices);
     let (publish, snapshots) = watch::channel(Arc::new(state.clone()));
     let (commands, requests) = mpsc::channel(16);
     let worker = Scheduler {
+        explicit_device: options.device.clone(),
+        devices,
+        remembered_misses: 0,
         options,
         capture,
         state,
@@ -60,17 +70,22 @@ pub(crate) async fn start(options: ServeOptions) -> io::Result<(Hub, JoinHandle<
         requests,
         sensors_view: false,
         backoff: 1,
+        last_logged_error: None,
     };
     Ok((
         Hub {
             snapshots,
             commands,
         },
-        tokio::spawn(worker.run()),
+        worker,
     ))
 }
 
-fn initial_snapshot(options: &ServeOptions) -> Snapshot {
+fn initial_snapshot(
+    options: &ServeOptions,
+    explicit_device: Option<&String>,
+    devices: &DeviceState,
+) -> Snapshot {
     Snapshot {
         ts_ms: now_ms(),
         connection: ConnectionInfo {
@@ -82,7 +97,8 @@ fn initial_snapshot(options: &ServeOptions) -> Snapshot {
             } else {
                 TransportKind::BleGatt
             },
-            adapter_mac: options.device.clone(),
+            adapter_mac: explicit_device.cloned(),
+            remembered_mac: devices.remembered.as_ref().map(|d| d.mac.clone()),
             ..Default::default()
         },
         ..Default::default()
@@ -167,12 +183,28 @@ impl Session {
 /// The sole owner of the adapter. Requests and polling never interleave ELM commands.
 struct Scheduler {
     options: ServeOptions,
+    explicit_device: Option<String>,
+    devices: DeviceState,
+    remembered_misses: u8,
     capture: Capture,
     state: Snapshot,
     publish: watch::Sender<Arc<Snapshot>>,
     requests: mpsc::Receiver<Command>,
     sensors_view: bool,
     backoff: u64,
+    last_logged_error: Option<String>,
+}
+
+fn classify_retry(err: &TransportError, last_logged_error: &mut Option<String>) -> (Status, Level) {
+    if matches!(err, TransportError::NoAdapter) {
+        return (Status::Disconnected, Level::DEBUG);
+    }
+    let message = err.to_string();
+    if last_logged_error.as_ref() == Some(&message) {
+        return (Status::Error, Level::DEBUG);
+    }
+    *last_logged_error = Some(message);
+    (Status::Error, Level::WARN)
 }
 
 impl Scheduler {
@@ -188,16 +220,28 @@ impl Scheduler {
 
     async fn run(mut self) {
         while !self.requests.is_closed() {
-            self.state = initial_snapshot(&self.options);
+            self.state =
+                initial_snapshot(&self.options, self.explicit_device.as_ref(), &self.devices);
             if let Err(err) = self.attempt().await {
-                warn!("OBD-II: {err}; retry in {}s", self.backoff);
-                self.state.connection.error = Some(err.to_string());
+                let (status, level) = if self.remembered_misses > 0
+                    && self.state.connection.status == Status::Connecting
+                {
+                    (Status::Disconnected, Level::DEBUG)
+                } else {
+                    classify_retry(&err, &mut self.last_logged_error)
+                };
+                if level == Level::WARN {
+                    warn!("OBD-II: {err}");
+                } else {
+                    debug!("OBD-II: {err}");
+                }
+                self.state.connection.error = (status == Status::Error).then(|| err.to_string());
                 self.state.connection.poll_hz = 0.;
                 self.state.telemetry = Telemetry::default();
                 self.state.o2_history = O2History::default();
                 self.state.dtcs.clear();
                 self.state.freeze_frame = None;
-                self.status(Status::Error);
+                self.status(status);
                 let retry = Instant::now() + Duration::from_secs(self.backoff);
                 self.backoff = (self.backoff * 2).min(10);
                 while let Ok(Some(command)) = timeout_at(retry, self.requests.recv()).await {
@@ -209,41 +253,75 @@ impl Scheduler {
         }
     }
 
+    fn plan_connection(&mut self) -> &'static [TransportKind] {
+        use TransportKind::{BleGatt, RfcommSpp};
+
+        let info = &mut self.state.connection;
+        let remembered = self.devices.remembered.as_ref();
+        info.adapter_mac = if let Some(mac) = &self.explicit_device {
+            Some(mac.clone())
+        } else if let Some(saved) = remembered
+            && self.remembered_misses < 2
+        {
+            // Count this attempt until a successful first poll confirms the adapter.
+            self.remembered_misses += 1;
+            Some(saved.mac.clone())
+        } else {
+            self.remembered_misses = 0;
+            None
+        };
+        let matching = remembered.filter(|saved| Some(&saved.mac) == info.adapter_mac.as_ref());
+        info.adapter_name = matching.and_then(|saved| saved.name.clone());
+        match (
+            self.options.transport,
+            matching.map(|saved| saved.transport),
+        ) {
+            (TransportMode::Ble, _) => &[BleGatt],
+            (TransportMode::Rfcomm, _) => &[RfcommSpp],
+            (TransportMode::Auto, Some(RfcommSpp)) => &[RfcommSpp, BleGatt],
+            (TransportMode::Auto, _) => &[BleGatt, RfcommSpp],
+        }
+    }
+
     async fn open(&mut self) -> Result<Box<dyn ObdTransport>, TransportError> {
         if self.options.mock {
             self.status(Status::Connecting);
             return Ok(Box::new(MockTransport::new(self.options.scenario)));
         }
-        let mode = self.options.transport;
-        let adapter = self.options.adapter.clone();
-        let mut classic = mode == TransportMode::Rfcomm;
-        let mac = if let Some(mac) = &self.options.device {
-            mac.clone()
-        } else {
-            self.status(Status::Scanning);
-            let mut device =
-                ble::discover_candidate(&adapter, self.state.connection.transport).await?;
-            if device.is_none() && mode == TransportMode::Auto {
-                classic = true;
-                device = ble::discover_candidate(&adapter, TransportKind::RfcommSpp).await?;
+        let transports = self.plan_connection();
+        for (index, &transport) in transports.iter().enumerate() {
+            self.state.connection.transport = transport;
+            if self.state.connection.adapter_mac.is_none() {
+                self.status(Status::Scanning);
+                let Some(device) =
+                    ble::discover_candidate(&self.options.adapter, transport).await?
+                else {
+                    continue;
+                };
+                self.state.connection.adapter_name = Some(device.name);
+                self.state.connection.adapter_mac = Some(device.mac);
             }
-            let device =
-                device.ok_or_else(|| TransportError::Adapter("No OBD-II adapter found".into()))?;
-            self.state.connection.adapter_name = Some(device.name);
-            self.state.connection.adapter_mac = Some(device.mac.clone());
-            device.mac
-        };
-        if !classic {
             self.status(Status::Connecting);
-            match ble::connect(&adapter, &mac, false).await {
-                Ok(transport) => return Ok(transport),
-                Err(e) if mode == TransportMode::Auto => warn!("BLE: {e}; trying RFCOMM"),
-                Err(e) => return Err(e),
+            let mac = self
+                .state
+                .connection
+                .adapter_mac
+                .as_deref()
+                .ok_or(TransportError::NoAdapter)?;
+            let adapter = &self.options.adapter;
+            let result = match transport {
+                TransportKind::BleGatt => ble::connect(adapter, mac, false).await,
+                TransportKind::RfcommSpp => rfcomm::connect(adapter, mac).await,
+                TransportKind::Mock => unreachable!(),
+            };
+            match result {
+                Err(err) if index + 1 < transports.len() => {
+                    debug!("{transport:?}: {err}; trying {:?}", transports[index + 1]);
+                }
+                result => return result,
             }
         }
-        self.state.connection.transport = TransportKind::RfcommSpp;
-        self.status(Status::Connecting);
-        rfcomm::connect(&adapter, &mac).await
+        Err(TransportError::NoAdapter)
     }
 
     async fn attempt(&mut self) -> Result<(), TransportError> {
@@ -278,7 +356,9 @@ impl Scheduler {
             self.state.telemetry.voltage_source = Some("ATRV".into());
         }
         self.poll(session).await?;
+        self.remember_connected().await;
         self.backoff = 1;
+        self.last_logged_error = None;
         session.update_stats(&mut self.state);
         self.status(Status::Connected);
         info!(transport = ?self.state.connection.transport, "OBD-II connected");
@@ -296,6 +376,26 @@ impl Scheduler {
                     self.poll(session).await?;
                 }
             }
+        }
+    }
+
+    async fn remember_connected(&mut self) {
+        self.remembered_misses = 0;
+        // Only --device stays pinned. A UI selection can fall back after a later disconnect.
+        if self.explicit_device != self.options.device {
+            self.explicit_device = None;
+        }
+        let info = &mut self.state.connection;
+        if let Some(mac) = &info.adapter_mac {
+            let device = SavedDevice {
+                mac: mac.clone(),
+                name: info.adapter_name.clone(),
+                transport: info.transport,
+            };
+            if let Err(err) = self.devices.save(device).await {
+                warn!("Cannot save OBD-II adapter: {err}");
+            }
+            info.remembered_mac = self.devices.remembered.as_ref().map(|d| d.mac.clone());
         }
     }
 
@@ -414,8 +514,20 @@ impl Scheduler {
                         return Ok(false);
                     }
                 };
-                self.options.device = target;
+                self.explicit_device = target;
+                self.remembered_misses = 0;
                 self.backoff = 1;
+                if self.explicit_device.is_none() {
+                    self.state.connection.remembered_mac = None;
+                    if let Err(err) = self.devices.clear().await {
+                        warn!("Cannot clear saved OBD-II adapter: {err}");
+                        command.ack(
+                            false,
+                            "Auto-discovery requested, but could not clear saved adapter",
+                        );
+                        return Ok(true);
+                    }
+                }
                 command.ack(true, "Connection requested");
                 return Ok(true);
             }
@@ -498,6 +610,152 @@ impl Scheduler {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clap::Parser;
+    use std::path::Path;
+
+    const SAVED: &str = "00:1D:A5:68:98:8B";
+    const OTHER: &str = "FE:00:AB:CD:01:02";
+
+    async fn with_saved_adapter(path: &Path, explicit: Option<&str>) -> (Hub, Scheduler) {
+        let crate::Command::Serve(mut options) = crate::Cli::parse_from(["obd2d", "serve"]).command
+        else {
+            unreachable!()
+        };
+        options.state_file = Some(path.to_owned());
+        options.device = explicit.map(str::to_owned);
+        let saved = SavedDevice {
+            mac: SAVED.into(),
+            name: Some("OBD".into()),
+            transport: TransportKind::RfcommSpp,
+        };
+        tokio::fs::write(path, serde_json::to_vec(&saved).unwrap())
+            .await
+            .unwrap();
+        prepare(options).await.unwrap()
+    }
+
+    async fn select_device(worker: &mut Scheduler, mac: Option<&str>) {
+        let (reply, mut replies) = mpsc::channel(1);
+        let command = Command {
+            request: ClientMessage::ConnectDevice {
+                mac: mac.map(str::to_owned),
+            },
+            submitted: Instant::now(),
+            reply,
+        };
+        assert!(worker.command(command, None).await.unwrap());
+        assert!(matches!(
+            replies.recv().await,
+            Some(ServerMessage::CommandAck { ok: true, .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn explicit_precedes_remembered_and_respects_transport_overrides() {
+        use TransportKind::{BleGatt, RfcommSpp};
+        let dir = tempfile::tempdir_in(".").unwrap();
+        let path = dir.path().join("last_device.json");
+        let (_hub, mut worker) = with_saved_adapter(&path, Some(OTHER)).await;
+        for _ in 0..3 {
+            assert_eq!(worker.plan_connection(), &[BleGatt, RfcommSpp]);
+            assert_eq!(worker.state.connection.adapter_mac.as_deref(), Some(OTHER));
+            assert!(worker.state.connection.adapter_name.is_none());
+        }
+        select_device(&mut worker, Some(SAVED)).await;
+        assert_eq!(worker.plan_connection(), &[RfcommSpp, BleGatt]);
+        assert_eq!(worker.state.connection.adapter_name.as_deref(), Some("OBD"));
+        worker.options.transport = TransportMode::Ble;
+        assert_eq!(worker.plan_connection(), &[BleGatt]);
+        worker.options.transport = TransportMode::Rfcomm;
+        assert_eq!(worker.plan_connection(), &[RfcommSpp]);
+    }
+
+    #[tokio::test]
+    async fn two_misses_then_discovery_repeats_until_first_successful_poll() {
+        use TransportKind::{BleGatt, RfcommSpp};
+        let dir = tempfile::tempdir_in(".").unwrap();
+        let path = dir.path().join("last_device.json");
+        let (hub, mut worker) = with_saved_adapter(&path, None).await;
+        for _ in 0..2 {
+            for _ in 0..2 {
+                assert_eq!(worker.plan_connection(), &[RfcommSpp, BleGatt]);
+                assert_eq!(worker.state.connection.adapter_mac.as_deref(), Some(SAVED));
+            }
+            assert_eq!(worker.plan_connection(), &[BleGatt, RfcommSpp]);
+            assert!(worker.state.connection.adapter_mac.is_none());
+            assert_eq!(
+                worker.state.connection.remembered_mac.as_deref(),
+                Some(SAVED)
+            );
+            assert!(path.exists());
+        }
+        worker.plan_connection();
+        worker.state.connection.transport = RfcommSpp;
+        let mut session = Session::new(Elm327::new(
+            Box::new(MockTransport::new(Scenario::Healthy)),
+            Capture::default(),
+        ));
+        drop(hub);
+        worker.connected(&mut session).await.unwrap();
+        assert_eq!(worker.remembered_misses, 0);
+    }
+
+    #[tokio::test]
+    async fn selection_waits_for_confirmation_and_auto_clears_state() {
+        let dir = tempfile::tempdir_in(".").unwrap();
+        let path = dir.path().join("last_device.json");
+        let (_hub, mut worker) = with_saved_adapter(&path, None).await;
+        worker.plan_connection();
+        worker.backoff = 10;
+        select_device(&mut worker, Some(&OTHER.to_lowercase())).await;
+        assert_eq!(worker.backoff, 1);
+        assert_eq!(worker.remembered_misses, 0);
+        assert_eq!(worker.explicit_device.as_deref(), Some(OTHER));
+        assert_eq!(
+            worker.state.connection.remembered_mac.as_deref(),
+            Some(SAVED)
+        );
+        worker.plan_connection();
+        let saved = DeviceState::load(Some(path.clone())).await;
+        assert_eq!(saved.remembered.unwrap().mac, SAVED);
+        worker.remember_connected().await;
+        let saved = DeviceState::load(Some(path.clone())).await;
+        assert_eq!(saved.remembered.unwrap().mac, OTHER);
+        assert_eq!(
+            worker.state.connection.remembered_mac.as_deref(),
+            Some(OTHER)
+        );
+
+        worker.plan_connection();
+        worker.backoff = 10;
+        select_device(&mut worker, None).await;
+        assert_eq!(worker.backoff, 1);
+        assert_eq!(worker.remembered_misses, 0);
+        assert!(worker.explicit_device.is_none());
+        assert!(worker.devices.remembered.is_none());
+        assert!(worker.state.connection.remembered_mac.is_none());
+        assert!(!path.exists());
+        worker.plan_connection();
+        assert!(worker.state.connection.adapter_mac.is_none());
+    }
+
+    #[test]
+    fn idle_discovery_is_quiet_and_only_new_failures_warn() {
+        let mut last = None;
+        let idle = (Status::Disconnected, Level::DEBUG);
+        let first = (Status::Error, Level::WARN);
+        let repeat = (Status::Error, Level::DEBUG);
+        let timeout = TransportError::Timeout("GATT response");
+        let elm = TransportError::Adapter("ELM327 initialization failed".into());
+
+        assert_eq!(classify_retry(&TransportError::NoAdapter, &mut last), idle);
+        assert_eq!(classify_retry(&timeout, &mut last), first);
+        assert_eq!(classify_retry(&timeout, &mut last), repeat);
+        assert_eq!(classify_retry(&TransportError::NoAdapter, &mut last), idle);
+        assert_eq!(classify_retry(&timeout, &mut last), repeat);
+        assert_eq!(classify_retry(&elm, &mut last), first);
+        assert_eq!(classify_retry(&elm, &mut last), repeat);
+    }
 
     #[test]
     fn oxygen_rings_keep_newest_64_and_rate_expires_old_responses() {

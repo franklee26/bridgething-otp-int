@@ -9,7 +9,12 @@ use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior, interval, timeout_at};
 use tracing::{Level, debug, info, warn};
 
-use crate::obd::{dtc, elm327::Elm327, pids};
+use crate::obd::{
+    dtc,
+    elm327::Elm327,
+    pids,
+    toyota::{self, AtfSource},
+};
 use crate::protocol::{
     ClientMessage, ConnectionInfo, O2History, ServerMessage, Snapshot, Status, Telemetry,
     TransportKind, now_ms,
@@ -111,6 +116,7 @@ fn initial_snapshot(
 struct Session {
     elm: Elm327,
     supported: HashSet<u8>,
+    atf_source: Option<AtfSource>,
     fast_single_response: bool,
     connected_at: Instant,
     last_data: Instant,
@@ -130,6 +136,7 @@ impl Session {
         Self {
             elm,
             supported: HashSet::new(),
+            atf_source: None,
             fast_single_response: false,
             connected_at: now,
             last_data: now,
@@ -154,15 +161,36 @@ impl Session {
             .iter()
             .any(|frame| frame.get(1) == Some(&pid) && pids::decode_frame(frame, telemetry));
         if decoded {
-            self.record(pid, telemetry);
+            self.record_pid(pid, telemetry);
         }
         Ok(decoded)
     }
 
-    fn record(&mut self, pid: u8, data: &Telemetry) {
+    async fn atf(&mut self, telemetry: &mut Telemetry) -> Result<(), TransportError> {
+        let Some(source) = self.atf_source else {
+            return Ok(());
+        };
+        let reading = toyota::poll_atf(&mut self.elm, source).await?;
+        telemetry.trans_temp_pid = Some(source.kind.command().into());
+        telemetry.trans_temp_c = reading.pan_c;
+        telemetry.trans_converter_temp_c = reading.converter_c;
+        if reading.pan_c.is_some() {
+            self.record();
+        }
+        if source.converter_cmd.is_some() && reading.converter_c.is_some() {
+            self.record();
+        }
+        Ok(())
+    }
+
+    fn record(&mut self) {
         let now = Instant::now();
         self.last_data = now;
         self.responses.push_back(now);
+    }
+
+    fn record_pid(&mut self, pid: u8, data: &Telemetry) {
+        self.record();
         let (history, pending, sample) = match pid {
             0x14 | 0x24 => (
                 &mut self.upstream,
@@ -429,6 +457,15 @@ impl Scheduler {
 
     async fn connected(&mut self, session: &mut Session) -> Result<(), TransportError> {
         let adapter = session.elm.initialize().await?;
+        session.atf_source =
+            toyota::probe_atf(&mut session.elm, adapter.protocol_detail.as_deref()).await?;
+        if let Some(source) = session.atf_source {
+            info!(
+                pid = source.kind.command(),
+                header = source.header.unwrap_or("default"),
+                "Detected Toyota ATF sensor"
+            );
+        }
         let info = &mut self.state.connection;
         if info.adapter_name.is_none() {
             info.adapter_name = adapter.id;
@@ -521,7 +558,7 @@ impl Scheduler {
         let (fast, medium): (&[u8], &[u8]) = if self.sensors_view {
             (&[0x14, 0x15, 0x0c], &[0x06, 0x11, 0x04, 0x10, 0x0b, 0x0e])
         } else {
-            (&[0x0c, 0x14], &[0x0d, 0x04, 0x06])
+            (&[0x0c], &[0x0d, 0x04])
         };
         let poll_medium = session.cycle.is_multiple_of(2);
         session.cycle = session.cycle.wrapping_add(1);
@@ -549,6 +586,7 @@ impl Scheduler {
                 self.state.telemetry.voltage_source = Some("ATRV".into());
             }
             if !self.sensors_view {
+                session.atf(&mut self.state.telemetry).await?;
                 self.pid(session, 0x03).await?;
             }
             let monitor = |t: &Telemetry| (t.mil_on, t.dtc_count);
@@ -596,6 +634,9 @@ impl Scheduler {
                     {
                         session.next_slow = Instant::now();
                         session.cycle = 0;
+                        if !sensors {
+                            session.clear_pending();
+                        }
                     }
                     self.sensors_view = sensors;
                     command.ack(true, "Polling priorities updated");
@@ -667,6 +708,10 @@ impl Scheduler {
                 self.state.connection.status = Status::Initializing;
                 self.state.telemetry = Telemetry::default();
                 self.poll(session).await?;
+                if self.sensors_view {
+                    // A new mock scenario needs one fresh ATF reading even outside Cockpit.
+                    session.atf(&mut self.state.telemetry).await?;
+                }
                 self.refresh(session).await?;
                 session.update_stats(&mut self.state);
                 session.clear_pending();
@@ -887,6 +932,29 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn cli_probe_checks_all_atf_headers_and_leaves_broadcast_polling_ready() {
+        let (mut session, commands) = recorded_session(None, None);
+        crate::probe_commands(&mut session.elm).await.unwrap();
+        assert!(!session.elm.request("010C").await.unwrap().is_empty());
+        let commands = commands.lock().unwrap();
+        assert!(!commands.iter().any(|cmd| cmd == "04"));
+        assert!(
+            commands
+                .windows(4)
+                .any(|cmds| cmds == ["020200", "21D9", "2182", "221627"])
+        );
+        for header in ["ATSH7E0", "ATSH7E1", "ATSH700", "ATSH701"] {
+            for pid in ["21D9", "2182", "221627"] {
+                assert!(
+                    commands
+                        .windows(3)
+                        .any(|cmds| cmds == [header, pid, "ATSH7DF"])
+                );
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn rejected_invalid_or_multi_ecu_rpm_keeps_normal_pid_commands() {
         for (rpm, probe) in [
             (None, Some("?\r>")),
@@ -901,7 +969,7 @@ mod tests {
             assert!(!session.fast_single_response);
             let commands = commands.lock().unwrap();
             assert_eq!(commands.iter().filter(|s| *s == "010C1").count(), 1);
-            assert!(commands.iter().any(|s| s == "0114"));
+            assert!(commands.iter().any(|s| s == "010D"));
             assert!(worker.state.telemetry.rpm.is_some());
         }
     }
@@ -918,19 +986,29 @@ mod tests {
         assert!(startup.iter().any(|s| s == "ATAT2"));
         assert!(startup.windows(2).any(|cmd| cmd == ["010C", "010C1"]));
         assert_eq!(startup.iter().filter(|s| *s == "03").count(), 1);
+        assert_eq!(startup.iter().filter(|s| *s == "21D9").count(), 2);
+        assert!(!startup.iter().any(|s| s.starts_with("ATSH") || s == "2182"));
+        let data = &worker.state.telemetry;
+        assert_eq!(data.trans_temp_pid.as_deref(), Some("21D9"));
+        assert!((data.trans_temp_c.unwrap() - 83.3).abs() < 1.1);
+        assert!((data.trans_converter_temp_c.unwrap() - 91.1).abs() < 1.6);
+        assert!(data.stft_b1_pct.is_none());
+        assert!(worker.state.o2_history.b1s1.is_empty());
+        assert!(worker.state.o2_history.b1s2.is_empty());
         assert!(!worker.state.dtcs.is_empty());
 
         tokio::time::advance(Duration::from_secs(21)).await;
         session.cycle = 0;
         worker.poll(&mut session).await.unwrap();
         worker.poll(&mut session).await.unwrap();
+        let cockpit = take_commands();
         assert_eq!(
-            take_commands(),
+            cockpit,
             [
-                "010C1", "01141", "010D1", "01041", "01061", "01051", "01421", "01031", "01011",
-                "010C1", "01141",
+                "010C1", "010D1", "01041", "01051", "01421", "21D9", "01031", "01011", "010C1",
             ]
         );
+        assert_eq!(session.responses.len(), cockpit.len());
 
         let (reply, _replies) = mpsc::channel(1);
         let command = Command {
@@ -950,6 +1028,7 @@ mod tests {
                 "01071", "010F1", "01051", "01421", "01011", "01141", "01151", "010C1",
             ]
         );
+        assert!(!session.upstream.is_empty() && !session.downstream.is_empty());
 
         session.elm.transport.set_scenario(Scenario::Healthy);
         tokio::time::advance(SLOW_PERIOD).await;
@@ -968,7 +1047,7 @@ mod tests {
             o2_b1_s1_v: Some(0.1),
             ..Default::default()
         };
-        session.record(0x14, &data);
+        session.record_pid(0x14, &data);
         worker.emit_telemetry(&mut session);
         assert_eq!(hub.snapshots.borrow().o2_history.b1s1, [0.1]);
 
@@ -976,7 +1055,7 @@ mod tests {
         let mut second = hub.events.subscribe();
         for sample in [0.2, 0.3] {
             data.o2_b1_s1_v = Some(sample);
-            session.record(0x14, &data);
+            session.record_pid(0x14, &data);
         }
         worker.emit_telemetry(&mut session);
         let event = first.try_recv().unwrap();
@@ -1092,8 +1171,8 @@ mod tests {
                 o2_b1_s2_v: Some(index as f32 + 100.),
                 ..Default::default()
             };
-            session.record(0x14, &telemetry);
-            session.record(0x15, &telemetry);
+            session.record_pid(0x14, &telemetry);
+            session.record_pid(0x15, &telemetry);
         }
         let mut snapshot = Snapshot::default();
         session.update_stats(&mut snapshot);

@@ -38,6 +38,9 @@ export interface Telemetry {
   speedKph: number | null;
   engineLoadPct: number | null;
   coolantTempC: number | null;
+  transTempC: number | null;
+  transConverterTempC: number | null;
+  transTempPid: string | null;
   stftB1Pct: number | null;
   ltftB1Pct: number | null;
   mapKpa: number | null;
@@ -146,6 +149,9 @@ export const EMPTY_TELEMETRY: Telemetry = {
   speedKph: null,
   engineLoadPct: null,
   coolantTempC: null,
+  transTempC: null,
+  transConverterTempC: null,
+  transTempPid: null,
   stftB1Pct: null,
   ltftB1Pct: null,
   mapKpa: null,

@@ -39,6 +39,7 @@ pub struct MockTransport {
     echo: bool,
     spaces: bool,
     searching: bool,
+    header: u32,
 }
 
 impl MockTransport {
@@ -50,6 +51,7 @@ impl MockTransport {
             echo: true,
             spaces: true,
             searching: true,
+            header: 0x7df,
         }
     }
 
@@ -132,12 +134,31 @@ impl MockTransport {
         Some(frame)
     }
 
+    fn atf(&self) -> String {
+        let t = self.start.elapsed().as_secs_f32();
+        let (pan, converter) = if self.scenario == Scenario::Hot {
+            (111.1, 118.9)
+        } else {
+            (83.3, 91.1)
+        };
+        let encode = |c: f32| (((c + 40.) * 256.).round() as u16).to_be_bytes();
+        let [e, f] = encode(pan + (t * 0.09).sin());
+        let [g, h] = encode(converter + 1.5 * (t * 0.12).sin());
+        let frames = format!("00B\r0: 61 D9 2C 80 00 00\r1: {e:02X} {f:02X} {g:02X} {h:02X} 00");
+        if self.spaces {
+            frames
+        } else {
+            frames.replace(' ', "")
+        }
+    }
+
     fn response(&mut self, cmd: &str) -> String {
         let frame = match cmd {
             "ATZ" => {
                 self.echo = true;
                 self.spaces = true;
                 self.searching = true;
+                self.header = 0x7df;
                 return "ELM327 v1.5".into();
             }
             "ATI" => return "ELM327 v1.5".into(),
@@ -152,6 +173,16 @@ impl MockTransport {
             "ATH0" | "ATL0" | "ATSP0" | "ATAT2" => return "OK".into(),
             "ATDP" => return "AUTO, ISO 15765-4 (CAN 11/500)".into(),
             "ATRV" => return "14.1V".into(),
+            _ if cmd.starts_with("ATSH") => {
+                let Ok(header) = u32::from_str_radix(&cmd[4..], 16) else {
+                    return "?".into();
+                };
+                self.header = header;
+                return "OK".into();
+            }
+            "21D9" if matches!(self.header, 0x7df | 0x7e0) => return self.atf(),
+            "21D9" | "2182" | "221627" | "221628" => return "NO DATA".into(),
+            _ if self.header != 0x7df => return "NO DATA".into(),
             "03" if self.has_codes => Some(vec![0x43, 1, 0x01, 0x71]),
             "07" if self.has_codes => Some(vec![0x47, 1, 0x04, 0x20]),
             "03" | "07" | "0A" => return "NO DATA".into(),

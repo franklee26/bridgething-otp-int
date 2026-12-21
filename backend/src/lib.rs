@@ -11,7 +11,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use obd::{
     dtc,
     elm327::{self, Elm327},
-    pids,
+    pids, toyota,
 };
 use transport::{Capture, TransportError, ble, mock::Scenario, normalize_mac};
 
@@ -130,8 +130,10 @@ pub async fn probe(options: ProbeOptions) -> Result<(), TransportError> {
 }
 
 async fn probe_commands(elm: &mut Elm327) -> Result<(), TransportError> {
+    let mut protocol_detail = None;
+    // ATSP0 does not identify the vehicle protocol until the first OBD request.
     for cmd in [
-        "ATZ", "ATI", "ATE0", "ATL0", "ATS0", "ATSP0", "ATDP", "ATRV", "0100", "0120", "0140",
+        "ATZ", "ATI", "ATE0", "ATL0", "ATS0", "ATSP0", "ATRV", "0100", "0120", "0140", "ATDP",
         "03", "07", "0A", "020200",
     ] {
         let raw = elm.raw(cmd).await?;
@@ -159,6 +161,29 @@ async fn probe_commands(elm: &mut Elm327) -> Result<(), TransportError> {
             elm327::clean_lines(cmd, &raw).join(" ")
         };
         println!("  {decoded}");
+        if cmd == "ATDP" {
+            protocol_detail = Some(decoded);
+        }
+    }
+    println!("Toyota ATF");
+    let temperature = |c: f32| format!("{:.1} °F ({c:.1} °C)", c * 1.8 + 32.);
+    for source in toyota::diagnostic_sources(protocol_detail.as_deref()) {
+        let header = source.header.unwrap_or("default");
+        let cmd = source.kind.command();
+        let reading = toyota::poll_atf(elm, source).await?;
+        println!("{header} {cmd}  raw: {:?}", reading.raw);
+        if let (Some(cmd), Some(raw)) = (source.converter_cmd, reading.converter_raw) {
+            println!("{header} {cmd}  raw: {raw:?}");
+        }
+        if let Some(pan) = reading.pan_c {
+            println!(
+                "  Pan: {}  Converter: {}",
+                temperature(pan),
+                reading
+                    .converter_c
+                    .map_or_else(|| "n/a".into(), temperature)
+            );
+        }
     }
     Ok(())
 }

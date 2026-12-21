@@ -48,6 +48,13 @@ fn check_fields(value: &Value, fields: &str) {
     );
 }
 
+fn check_atf(telemetry: &Value, hot: bool) {
+    let (pan, converter) = if hot { (111.1, 118.9) } else { (83.3, 91.1) };
+    assert_eq!(telemetry["transTempPid"], "21D9");
+    assert!((telemetry["transTempC"].as_f64().unwrap() - pan).abs() < 1.1);
+    assert!((telemetry["transConverterTempC"].as_f64().unwrap() - converter).abs() < 1.6);
+}
+
 #[tokio::test]
 async fn saved_adapter_is_reported_and_auto_forgets_it() {
     let dir = tempfile::tempdir_in(".").unwrap();
@@ -113,17 +120,15 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
         assert_eq!(diagnostics["dtcs"][0]["code"], "P0171");
         assert_eq!(diagnostics["freezeFrame"]["triggerDtc"], "P0171");
     }
-    let cockpit = receive(&mut socket, |s| {
-        assert_eq!(s["type"], "telemetry");
-        s["o2Delta"]["b1s1"]
-            .as_array()
-            .is_some_and(|samples| !samples.is_empty())
-    })
-    .await;
+    let cockpit = receive(&mut socket, |s| s["type"] == "telemetry").await;
     check_fields(&cockpit, "type tsMs pollHz telemetry o2Delta");
     check_fields(&cockpit["o2Delta"], "b1s1 b1s2");
+    assert_eq!(cockpit["o2Delta"]["b1s1"], json!([]));
     assert_eq!(cockpit["o2Delta"]["b1s2"], json!([]));
+    check_atf(&cockpit["telemetry"], false);
     assert!(cockpit["pollHz"].as_f64().unwrap() > 0.);
+    assert!(cockpit["telemetry"]["stftB1Pct"].is_null());
+    assert!(cockpit["telemetry"]["o2B1S1V"].is_null());
     assert!(cockpit["telemetry"]["throttlePct"].is_null());
 
     // A late joiner gets the complete current state, not just the next delta.
@@ -139,8 +144,9 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
     );
     check_fields(
         &snapshot["telemetry"],
-        "rpm speedMph speedKph engineLoadPct coolantTempC stftB1Pct ltftB1Pct mapKpa timingAdvanceDeg intakeTempC mafGs throttlePct o2B1S1V o2B1S2V lambda baroKpa voltageV voltageSource fuelSystemStatus milOn dtcCount",
+        "rpm speedMph speedKph engineLoadPct coolantTempC transTempC transConverterTempC transTempPid stftB1Pct ltftB1Pct mapKpa timingAdvanceDeg intakeTempC mafGs throttlePct o2B1S1V o2B1S2V lambda baroKpa voltageV voltageSource fuelSystemStatus milOn dtcCount",
     );
+    check_atf(&snapshot["telemetry"], false);
     check_fields(&snapshot["o2History"], "b1s1 b1s2");
     check_fields(
         &snapshot["dtcs"][0],
@@ -184,7 +190,7 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
         initial.telemetry.fuel_system_status.as_deref(),
         Some("CLOSED LOOP")
     );
-    assert!(!initial.o2_history.b1s1.is_empty() && initial.o2_history.b1s2.is_empty());
+    assert!(initial.o2_history.b1s1.is_empty() && initial.o2_history.b1s2.is_empty());
 
     let mut http = TcpStream::connect(addr).await.unwrap();
     http.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
@@ -208,11 +214,15 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
         );
         s["telemetry"]["ltftB1Pct"].is_number()
             && s["telemetry"]["intakeTempC"].is_number()
+            && s["o2Delta"]["b1s1"]
+                .as_array()
+                .is_some_and(|samples| !samples.is_empty())
             && s["o2Delta"]["b1s2"]
                 .as_array()
                 .is_some_and(|samples| !samples.is_empty())
     })
     .await;
+    assert!(sensors["telemetry"]["stftB1Pct"].is_number());
     assert!(sensors["telemetry"]["throttlePct"].is_number());
     assert!(sensors["telemetry"]["baroKpa"].is_null());
     assert!(sensors["tsMs"].as_u64().unwrap() > initial.ts_ms);
@@ -252,6 +262,7 @@ async fn mock_to_websocket_round_trip_and_live_commands() {
             next["telemetry"]["coolantTempC"].as_f64().unwrap() >= 110.,
             hot
         );
+        check_atf(&next["telemetry"], hot);
         assert_eq!(next["telemetry"]["milOn"], scenario == "fault");
         assert_eq!(next["o2History"]["b1s1"].as_array().unwrap().len(), 1);
         assert_eq!(

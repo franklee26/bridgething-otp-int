@@ -6,7 +6,6 @@ import {
   clamp,
   formatFixed,
   formatInt,
-  formatSignedFixed,
 } from '../utils/format';
 import { TachometerArc } from './TachometerArc';
 
@@ -47,9 +46,10 @@ export const CockpitView = memo(function CockpitView({
   const voltValRef = useRef<HTMLSpanElement | null>(null);
   const voltPipTrackRef = useRef<HTMLDivElement | null>(null);
 
-  const stftTagRef = useRef<HTMLSpanElement | null>(null);
-  const o2ValRef = useRef<HTMLSpanElement | null>(null);
-  const o2SparkRef = useRef<SVGPolylineElement | null>(null);
+  const transTagRef = useRef<HTMLSpanElement | null>(null);
+  const transValRef = useRef<HTMLSpanElement | null>(null);
+  const transConvRef = useRef<HTMLSpanElement | null>(null);
+  const transPipTrackRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
     let lastCoolantColor = '';
@@ -58,7 +58,9 @@ export const CockpitView = memo(function CockpitView({
     let lastVoltColor = '';
     let lastVoltPipTransform = '';
     let lastVoltPipOpacity = '';
-    let lastO2Version = -1;
+    let lastTransColor = '';
+    let lastTransPipTransform = '';
+    let lastTransPipOpacity = '';
 
     const sync = () => {
       const {
@@ -67,8 +69,8 @@ export const CockpitView = memo(function CockpitView({
         engineLoadPct,
         coolantTempC,
         voltageV,
-        o2B1S1V,
-        stftB1Pct,
+        transTempC,
+        transConverterTempC,
         fuelSystemStatus,
       } = telemetryStore.telemetry;
 
@@ -193,49 +195,70 @@ export const CockpitView = memo(function CockpitView({
         }
       }
 
-      // O2 B1·S1 & STFT
-      const stftTagText =
-        stftB1Pct !== null
-          ? `STFT ${formatSignedFixed(stftB1Pct, 1)}%`
-          : 'STFT —';
-      const stftTagClass =
-        stftB1Pct === null
-          ? 'status-tag tag-muted'
-          : Math.abs(stftB1Pct) > 10
-            ? 'status-tag tag-warn'
-            : 'status-tag tag-cyan';
-      setText(stftTagRef.current, stftTagText);
-      setClass(stftTagRef.current, stftTagClass);
-      setText(o2ValRef.current, formatFixed(o2B1S1V, 2));
-
-      // O2 sparkline polyline (150x52, last 36 samples) — only rebuild when O2 history updates
-      const spark = o2SparkRef.current;
-      if (spark && telemetryStore.o2Version !== lastO2Version) {
-        lastO2Version = telemetryStore.o2Version;
-        const s1 = telemetryStore.o2B1S1;
-        const total = s1.length;
-        if (total >= 2) {
-          const take = total < 36 ? total : 36;
-          const offset = total - take;
-          const denom = take - 1;
-          let pts = '';
-          for (let i = 0; i < take; i++) {
-            const x = (i / denom) * 144 + 3;
-            const y = 46 - clamp(s1.at(offset + i), 0, 1) * 40;
-            pts +=
-              i === 0
-                ? `${x.toFixed(1)},${y.toFixed(1)}`
-                : ` ${x.toFixed(1)},${y.toFixed(1)}`;
-          }
-          spark.setAttribute('points', pts);
-          if (spark.style.display !== '') {
-            spark.style.display = '';
-          }
+      // Transmission fluid temp state (Toyota A750E/A750F ATF in US Imperial °F;
+      // range 80°F..250°F, HOT >= 225°F, WARM >= 205°F, COLD < 115°F, OK 115..204°F)
+      const transTempF = celsiusToFahrenheit(transTempC ?? null);
+      const transFRound = transTempF !== null ? Math.round(transTempF) : null;
+      let transTagText = 'NO DATA';
+      let transTagClass = 'status-tag tag-muted';
+      let transColor = 'var(--ink-primary)';
+      if (transFRound !== null) {
+        if (transFRound >= 225) {
+          transTagText = 'HOT';
+          transTagClass = 'status-tag tag-crit';
+          transColor = '#ef4444';
+        } else if (transFRound >= 205) {
+          transTagText = 'WARM';
+          transTagClass = 'status-tag tag-warn';
+          transColor = '#f59e0b';
+        } else if (transFRound < 115) {
+          transTagText = 'COLD';
+          transTagClass = 'status-tag tag-cyan';
         } else {
-          spark.setAttribute('points', '');
-          if (spark.style.display !== 'none') {
-            spark.style.display = 'none';
+          transTagText = 'OK';
+          transTagClass = 'status-tag tag-ok';
+        }
+      }
+      setText(transTagRef.current, transTagText);
+      setClass(transTagRef.current, transTagClass);
+      setText(transValRef.current, formatInt(transTempF));
+      if (transValRef.current && transColor !== lastTransColor) {
+        lastTransColor = transColor;
+        transValRef.current.style.color = transColor;
+      }
+
+      const convF = celsiusToFahrenheit(transConverterTempC ?? null);
+      const convFRound = convF !== null ? Math.round(convF) : null;
+      if (convFRound !== null) {
+        let convClass = 'trans-conv visible';
+        if (convFRound >= 240) {
+          convClass = 'trans-conv visible crit';
+        } else if (convFRound >= 220) {
+          convClass = 'trans-conv visible warn';
+        }
+        setText(transConvRef.current, `CONV ${convFRound}°F`);
+        setClass(transConvRef.current, convClass);
+      } else {
+        setText(transConvRef.current, '');
+        setClass(transConvRef.current, 'trans-conv');
+      }
+
+      const transTrack = transPipTrackRef.current;
+      if (transTrack) {
+        if (transTempF !== null) {
+          const pct = clamp(((transTempF - 80) / (250 - 80)) * 100, 3, 97);
+          const tx = `translateX(${pct.toFixed(1)}%)`;
+          if (tx !== lastTransPipTransform) {
+            lastTransPipTransform = tx;
+            transTrack.style.transform = tx;
           }
+          if (lastTransPipOpacity !== '1') {
+            lastTransPipOpacity = '1';
+            transTrack.style.opacity = '1';
+          }
+        } else if (lastTransPipOpacity !== '0') {
+          lastTransPipOpacity = '0';
+          transTrack.style.opacity = '0';
         }
       }
     };
@@ -273,7 +296,7 @@ export const CockpitView = memo(function CockpitView({
         </div>
       </div>
 
-      {/* Right Stack: Coolant (°F), Battery (V), O2 B1·S1 */}
+      {/* Right Stack: Coolant (°F), Battery (V), Trans Temp (°F) */}
       <div className="cockpit-rail">
         <div className="card metric-card">
           <div className="card-header">
@@ -315,33 +338,20 @@ export const CockpitView = memo(function CockpitView({
 
         <div className="card metric-card">
           <div className="card-header">
-            <span className="card-label">O2 B1·S1</span>
-            <span ref={stftTagRef} className="status-tag tag-muted" />
+            <span className="card-label">TRANS TEMP</span>
+            <span ref={transTagRef} className="status-tag tag-muted" />
           </div>
-          <div className="o2-row">
+          <div className="metric-main">
             <div>
-              <span ref={o2ValRef} className="o2-val-sm" />
-              <span className="o2-unit">V</span>
+              <span ref={transValRef} className="metric-big" />
+              <span className="metric-unit">°F</span>
             </div>
-            <div className="o2-spark">
-              <svg width="150" height="52" viewBox="0 0 150 52" aria-hidden="true">
-                <line
-                  x1="0"
-                  y1="26"
-                  x2="150"
-                  y2="26"
-                  stroke="#283850"
-                  strokeDasharray="4 4"
-                  strokeWidth="1.2"
-                />
-                <polyline
-                  ref={o2SparkRef}
-                  fill="none"
-                  stroke={nightMode ? '#e06c3a' : '#00d8ff'}
-                  strokeWidth="2.8"
-                  strokeLinejoin="round"
-                />
-              </svg>
+            <span ref={transConvRef} className="trans-conv" />
+          </div>
+          <div className="range-bar">
+            <div className="range-zone-trans" />
+            <div ref={transPipTrackRef} className="range-pip-track">
+              <div className="range-pip" />
             </div>
           </div>
         </div>
